@@ -106,10 +106,13 @@ class GoalSolverLogicTest {
         println("Minimum capital to stop working at 40 with happiness >= 0.3: ${result.requiredCapital}")
 
         assertTrue(result.isFeasible)
-        // New-model golden (2026-12-15): raw threshold 0.3 needs ~606 EUR/month of
-        // TOTAL spending for 504 months; at 2% interest the present value of that
-        // annuity is ~205k (independent check: 606*12 * (1-1.02^-42)/0.02 = 205k).
-        assertEquals(205078.125, result.requiredCapital!!, 1000.0)
+        // Golden (2026-12-15, experienced-threshold semantics): the floor is on
+        // experienced utility, so the required extra spend rises with age as
+        // degradation falls (606 EUR/month at 40, ~1,170 at 82 with this test's
+        // floor-0.5 degradation). Independent Python port of the same scenario:
+        // ~202.4k. (The raw-threshold revision briefly read 205,078 by
+        // coincidence of averaging; the pre-fix golden was 275,391.)
+        assertEquals(202364.0, result.requiredCapital!!, 3000.0)
 
         // Engine-level double check: feasible at the solved capital, infeasible just below.
         val whatIf = GoalSolverLogic.buildGoalWhatIfInputs(

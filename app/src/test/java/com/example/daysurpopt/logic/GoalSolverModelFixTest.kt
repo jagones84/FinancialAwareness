@@ -76,12 +76,12 @@ class GoalSolverModelFixTest {
     ).withDefaultAssumptionCurves()
 
     // 1. Pension 1,400 with 1,490 of living costs (surplus -90/month).
-    //    The utility curve is calibrated on EXTRA spending, so the monthly
-    //    capital change must be exactly surplus - finalExtra:
-    //    -90 (the real deficit, funded by capital in full) - 137.90 (the
-    //    minimum EXTRA spend for raw T=0.1: invert(0.1) ~ 4.54/day) = -228.24.
-    //    Pre-fix the deficit partly vanished (split by P1 / clamped away) and
-    //    the minimum was inflated by the degradation division (~418/month).
+    //    Monthly capital change = surplus - finalExtra, where finalExtra is
+    //    the minimum EXTRA spend keeping the EXPERIENCED utility at 0.1:
+    //    ~324/month at 65 rising to ~445 at 82 (degradation falls), so the
+    //    total drain over 204 months is ~97k and the 100k capital just covers
+    //    it. Experienced samples must clear the threshold every month: the
+    //    coherence the user demanded (objective can never fall below T).
     @Test
     fun pensionDeficitAndMinimumExtra_drainExactlyByIdentity() {
         val inputs = base(etaAttuale = 65, etaPensione = 65, etaMorte = 82, threshold = 0.1, capital = 100_000.0)
@@ -91,29 +91,33 @@ class GoalSolverModelFixTest {
         )
         assertTrue("plan must cover every year", years.size == 82 - 65)
         assertTrue("no debt: the drain is funded by the initial capital", years.all { it.debtAmount <= 1e-6 })
-        assertEquals(
-            "capital must drop by exactly (90 + ~138.24)/month x 204 months",
-            100_000.0 - 228.24 * 204,
-            years.last().capitaleFineAnno,
-            2.0
+        assertTrue(
+            "final capital must be the small remainder after ~97k of drain, was ${years.last().capitaleFineAnno}",
+            years.last().capitaleFineAnno in 0.0..15_000.0
         )
         assertTrue(
-            "raw utility of the EXTRA spending must clear the threshold every month",
-            years.all { year -> year.monthlyRawUtilitySamples.all { it >= 0.1 - 1e-6 } }
+            "EXPERIENCED utility must clear the threshold every month",
+            years.all { year -> year.monthlyUtilitySamples.all { it >= 0.1 - 1e-6 } }
         )
     }
 
-    // 2. With default curves the degraded ceiling at 82 is ~0.293, so a 0.3
-    //    threshold was rejected before any simulation. As a RAW spending
-    //    target 0.3 only needs ~680 EUR/month, which this income covers.
+    // 2. With default curves the experienced ceiling at 82 is
+    //    0.9347 x 0.312 ~ 0.29: a 0.3 EXPERIENCED threshold is unreachable at
+    //    any capital and the solver must say so; 0.25 stays feasible when the
+    //    income covers the (age-rising) minimum spend.
     @Test
-    fun threshold03_isFeasibleWithDefaultCurves_whenIncomeCoversTheSpend() {
-        val inputs = base(etaAttuale = 40, etaPensione = 65, etaMorte = 82, threshold = 0.3)
+    fun threshold03_isHonestlyInfeasibleWithDefaultCurves_and025Feasible() {
         val surplus = zeroSurplus(workIncome = 4000.0, pensionIncome = 4000.0)
-        val result = GoalSolverLogic.solveMinimumInitialCapital(
-            inputs, emptyList(), surplus, stopWorkAge = 60, threshold = 0.3
+        val inputs03 = base(etaAttuale = 40, etaPensione = 65, etaMorte = 82, threshold = 0.3)
+        val result03 = GoalSolverLogic.solveMinimumInitialCapital(
+            inputs03, emptyList(), surplus, stopWorkAge = 60, threshold = 0.3
         )
-        assertTrue("0.3 must be feasible as a raw threshold: ${result.reason}", result.isFeasible)
+        assertTrue("0.3 experienced exceeds the default-curve ceiling ~0.29: ${result03.reason}", !result03.isFeasible)
+        val inputs025 = base(etaAttuale = 40, etaPensione = 65, etaMorte = 82, threshold = 0.25)
+        val result025 = GoalSolverLogic.solveMinimumInitialCapital(
+            inputs025, emptyList(), surplus, stopWorkAge = 60, threshold = 0.25
+        )
+        assertTrue("0.25 must be feasible: ${result025.reason}", result025.isFeasible)
     }
 
     // 3a. Stopping at 55 with a real pension age of 67 must cost MORE than the

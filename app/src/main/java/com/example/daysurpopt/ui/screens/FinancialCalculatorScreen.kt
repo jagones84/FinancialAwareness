@@ -981,7 +981,8 @@ private fun GoalSolverDialog(
                                     sweepResult.stopWorkAge,
                                     eur(selRow.requiredCapital ?: 0.0),
                                     goalObj.utilityIntegral,
-                                    goalObj.fObjW
+                                    goalObj.fObjW,
+                                    goalObj.avgUtility
                                 ),
                                 style = MaterialTheme.typography.bodySmall
                             )
@@ -991,7 +992,8 @@ private fun GoalSolverDialog(
                                     inputs.etaPensione,
                                     eur(sweepResult.currentCapital),
                                     nominalObj.utilityIntegral,
-                                    nominalObj.fObjW
+                                    nominalObj.fObjW,
+                                    nominalObj.avgUtility
                                 ),
                                 style = MaterialTheme.typography.bodySmall
                             )

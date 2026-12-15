@@ -45,10 +45,13 @@ Utility is an explicit, user-editable function — not a hidden heuristics:
   living costs; the curve's own calibration label is "Extra daily spending")
 - `fdeg(age)` — age-degradation curve (editable points)
 - monthly sample: `u_m = u(spend_m) × fdeg(age_m)` — the *experienced* utility, used by
-  the objective. The happiness **threshold** is a target on the *raw* utility
-  `u(spend_m)`: degradation lowers how much you enjoy spending as you age, but it must
-  not make a spending target financially unreachable (before 2026-12-15 it did exactly
-  that — see §5)
+  the objective. The happiness **threshold** is a floor on that same experienced
+  utility: the engine forces the extra spend whose experienced utility is ≥ T at
+  every age (required raw utility = T / fdeg(age)). A feasible plan's objective can
+  therefore never fall below T — the coherence the definition promises. (A brief
+  2026-12-15 revision targeted the raw utility instead and could return objectives
+  below the threshold; reverted the same day at the user's report. See §5 for the
+  ceiling this implies.)
 
 Both curves are editable in the app by dragging points, because the whole point is that
 *your* happiness function is not my default.
@@ -129,24 +132,29 @@ capital below which the plan breaks. Strictly more information than one limit pa
 
 | Stop work at | Threshold T | Minimum capital needed |
 |---|---|---|
-| 40 | 0.30 | ≈ 205 078 € |
+| 40 | 0.30 | ≈ 202 364 € |
 
-Verified: `−2 000 €` ⇒ infeasible. Monotonic in `T` ✓. (Pre-fix this row read
-≈ 275 391 €: the old floor divided the threshold by the degradation factor, which
-inflated the required extra spend steeply with age. Cross-check of the new value:
-the raw floor at T = 0.30 is ≈ 606 €/month of extra spending over 504 months; its
+Verified: `−2 000 €` ⇒ infeasible. Monotonic in `T` ✓. (This scenario uses a
+floor-0.5 test degradation, so 0.30 is under its experienced ceiling ≈ 0.47.
+Cross-check: the experienced floor at T = 0.30 needs ≈ 606 €/month of extra
+spending at 40, rising to ≈ 1 170 €/month at 82 as degradation falls; the
+present value of that rising annuity at 2 % is ≈ 202 k€. The pre-fix row read
+≈ 275 391 € under the old accounting.)
 present value at 2 % is ≈ 205 k€. Note: the zero-income reference scenario has no
 living costs, so extra and total spending coincide there.)
 
 ## 5. Known ceiling constraint
 
 With the **default** curves the raw utility ceiling is `≈ 0.9347` (the baseline logistic
-evaluated at `BASELINE_MAX_SPESA` never reaches 1.0). Therefore the only hard limit on
-the threshold is
+evaluated at `BASELINE_MAX_SPESA` never reaches 1.0), and the degradation factor falls
+to `≈ 0.312` at 82. The hard limit on an *experienced* threshold is therefore
 
 ```
-T ≤ 0.9347   (raw utility ceiling)
+T ≤ 0.9347 × 0.312 ≈ 0.29   (experienced ceiling at the oldest age)
 ```
+
+Above it the goal is unreachable at any capital, and the solver reports exactly
+that instead of returning a plan that misses the floor.
 
 and the app validates exactly that. **History:** before 2026-12-15 the threshold was
 applied to the *degraded* utility, so the effective ceiling was

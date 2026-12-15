@@ -255,8 +255,8 @@
     <string name="goal_solver_row_infeasible">irraggiungibile</string>
     <string name="goal_solver_infeasible">Obiettivo non raggiungibile con il piano attuale.</string>
     <string name="goal_solver_compare_title">Confronto utilità di vita intera</string>
-    <string name="goal_solver_compare_goal">Piano obiettivo (smetti a %1$d, capitale %2$s): integrale %3$.1f, obiettivo %4$.3f</string>
-    <string name="goal_solver_compare_nominal">Piano nominale (lavori fino a %1$d, tuo capitale %2$s): integrale %3$.1f, obiettivo %4$.3f</string>
+    <string name="goal_solver_compare_goal">Piano obiettivo (smetti a %1$d, capitale %2$s): integrale %3$.1f, media %5$.3f, obiettivo %4$.3f</string>
+    <string name="goal_solver_compare_nominal">Piano nominale (lavori fino a %1$d, tuo capitale %2$s): integrale %3$.1f, media %5$.3f, obiettivo %4$.3f</string>
     <string name="goal_solver_compare_delta">Delta vs nominale: integrale %1$+.1f, obiettivo %2$+.3f</string>
     <string name="goal_solver_compare_capital_more">Il piano obiettivo parte da %1$s di capitale in più rispetto a quello che hai oggi.</string>
     <string name="goal_solver_compare_capital_less">Hai già %1$s in più del capitale che serve al piano obiettivo.</string>

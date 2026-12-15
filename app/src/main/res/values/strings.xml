@@ -269,8 +269,8 @@
     <string name="goal_solver_row_infeasible">not reachable</string>
     <string name="goal_solver_infeasible">Goal not reachable with the current plan.</string>
     <string name="goal_solver_compare_title">Lifetime utility comparison</string>
-    <string name="goal_solver_compare_goal">Goal plan (quit at %1$d, capital %2$s): integral %3$.1f, objective %4$.3f</string>
-    <string name="goal_solver_compare_nominal">Nominal plan (work to %1$d, your capital %2$s): integral %3$.1f, objective %4$.3f</string>
+    <string name="goal_solver_compare_goal">Goal plan (quit at %1$d, capital %2$s): integral %3$.1f, avg %5$.3f, objective %4$.3f</string>
+    <string name="goal_solver_compare_nominal">Nominal plan (work to %1$d, your capital %2$s): integral %3$.1f, avg %5$.3f, objective %4$.3f</string>
     <string name="goal_solver_compare_delta">Delta vs nominal: integral %1$+.1f, objective %2$+.3f</string>
     <string name="goal_solver_compare_capital_more">The goal plan starts from %1$s more capital than you have today.</string>
     <string name="goal_solver_compare_capital_less">You already have %1$s more than the goal plan needs.</string>

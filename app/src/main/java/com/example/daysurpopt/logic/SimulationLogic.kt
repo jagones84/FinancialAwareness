@@ -168,17 +168,22 @@ private fun monthlyRateFromAnnual(annualRate: Double): Double {
 }
 
 /**
- * Minimum monthly EXTRA spend whose RAW utility equals the threshold.
- * The threshold is a spending target: age degradation lowers the experienced
- * utility (and therefore the objective), but it must not make the threshold
- * financially unreachable, and a one-off expense's utility offset must not
- * raise this floor for the rest of the user's life. Both effects were the
- * 2026-12-15 audit's findings; the parameters are kept only for call-site
- * compatibility of the age argument.
+ * Minimum monthly EXTRA spend whose EXPERIENCED utility (raw x age
+ * degradation) equals the threshold at age [eta]. The threshold is a floor on
+ * the utility the user actually experiences — the same quantity the objective
+ * function averages — so the required raw utility is threshold / fdeg(age).
+ * A one-off expense's utility offset must not raise this floor for the rest
+ * of the user's life (2026-12-15 audit finding); the offset parameter is kept
+ * only for call-site compatibility.
+ * Note: thresholds above ceiling x fdeg(age) are unreachable at that age at
+ * ANY spend; validateThreshold reports that ceiling honestly instead of the
+ * engine silently missing the floor.
  */
 private fun spesaMinimaPerEta(eta: Double, utilityOffset: Double, inputs: FinancialInput): Double {
-    val requiredRaw = inputs.sogliaMinimaFunzioneUtilita.coerceAtLeast(0.0)
-    if (requiredRaw <= 0.0) return 0.0
+    val threshold = inputs.sogliaMinimaFunzioneUtilita.coerceAtLeast(0.0)
+    if (threshold <= 0.0) return 0.0
+    val fdeg = funzioneDegradoPerEta(eta, inputs)
+    val requiredRaw = if (fdeg > 1e-9) threshold / fdeg else Double.MAX_VALUE
 
     val requiredRawClamped = requiredRaw.coerceIn(0.0, 1.0)
     val curve = inputs.utilityCurvePoints?.let(::sortedFiniteCurve)?.takeIf { it.size >= 2 }
@@ -503,7 +508,7 @@ fun calculateSimulation(
                     savingRatio = savingRatioEffettivo,
                     capitaleFinePeriodo = capital,
                     utilityAtThreshold = minimumSpend > 0.0 &&
-                        rawUtility >= inputs.sogliaMinimaFunzioneUtilita - 1e-6,
+                        utility >= inputs.sogliaMinimaFunzioneUtilita - 1e-6,
                     debtAmount = debt,
                     debtRepayment = debtRepayment,
                     violazioneLascito = violazioneLascito

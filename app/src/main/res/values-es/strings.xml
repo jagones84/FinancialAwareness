@@ -205,8 +205,8 @@
     <string name="goal_solver_row_infeasible">inalcanzable</string>
     <string name="goal_solver_infeasible">Objetivo no alcanzable con el plan actual.</string>
     <string name="goal_solver_compare_title">Comparación de utilidad de vida entera</string>
-    <string name="goal_solver_compare_goal">Plan objetivo (dejas a los %1$d, capital %2$s): integral %3$.1f, objetivo %4$.3f</string>
-    <string name="goal_solver_compare_nominal">Plan nominal (trabajas hasta los %1$d, tu capital %2$s): integral %3$.1f, objetivo %4$.3f</string>
+    <string name="goal_solver_compare_goal">Plan objetivo (dejas a los %1$d, capital %2$s): integral %3$.1f, media %5$.3f, objetivo %4$.3f</string>
+    <string name="goal_solver_compare_nominal">Plan nominal (trabajas hasta los %1$d, tu capital %2$s): integral %3$.1f, media %5$.3f, objetivo %4$.3f</string>
     <string name="goal_solver_compare_delta">Delta vs nominal: integral %1$+.1f, objetivo %2$+.3f</string>
     <string name="goal_solver_compare_capital_more">El plan objetivo parte de %1$s más de capital del que tienes hoy.</string>
     <string name="goal_solver_compare_capital_less">Ya tienes %1$s más del capital que necesita el plan objetivo.</string>

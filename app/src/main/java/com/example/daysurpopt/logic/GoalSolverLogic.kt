@@ -21,15 +21,16 @@ import kotlin.math.round
  *    pension age: between X and the pension age the plan is in bridge years
  *    (no work income, no pension yet, living costs continue). The TFR is
  *    pro-rated to the years actually worked up to X and paid at X.
- *  - "Happiness >= T" -> sogliaMinimaFunzioneUtilita = T as a RAW utility
- *    target on EXTRA monthly spending. The engine forces the minimum extra
- *    spend that achieves T, drawing capital only for the part not already
- *    covered by income and living outgoings. Age degradation lowers the
- *    experienced utility (the objective) but does not gate feasibility.
+ *  - "Happiness >= T" -> sogliaMinimaFunzioneUtilita = T as a floor on the
+ *    EXPERIENCED utility (raw x age degradation) of EXTRA monthly spending —
+ *    the same quantity the objective function averages, so a feasible plan's
+ *    objective can never fall below T. The engine forces the minimum extra
+ *    spend that achieves T at each age, drawing capital only for the part not
+ *    already covered by income and living outgoings.
  *  - The what-if plan forces p3 = 0 (spend exactly the utility minimum, no extra
  *    percentage draw) and p2 = p4 = stopWorkAge.
  *  - "Feasible" -> no debt in any year, no legacy violation, every monthly
- *    RAW utility sample >= T.
+ *    experienced utility sample >= T.
  *
  * Feasibility is monotone in initial capital (more capital can only relax the
  * constraints under the same spending rule), so a bisection on capitaleIniziale
@@ -204,12 +205,14 @@ object GoalSolverLogic {
     }
 
     /**
-     * Validates that [threshold] is achievable at all as a RAW spending target:
-     * the maximum achievable raw utility is the utility-curve ceiling alone
-     * (~0.9347 with default curves: the baseline logistic at BASELINE_MAX_SPESA
-     * never reaches 1.0). Age degradation is reported for information but no
-     * longer gates the threshold (2026-12-15 fix): it lowers experienced
-     * utility, it cannot make a spending target unreachable with any capital.
+     * Validates that [threshold] is achievable at all as an EXPERIENCED
+     * utility floor: the maximum achievable experienced utility is the
+     * utility-curve ceiling (~0.9347 with default curves) times the minimum
+     * age-degradation factor over the lifespan (~0.31 at 82 with default
+     * curves, so ~0.29). Above that, no amount of capital or spending can
+     * keep the experienced utility at the threshold in the oldest years —
+     * the solver says so instead of returning a plan whose objective falls
+     * below the threshold the user set.
      */
     fun validateThreshold(baseInputs: FinancialInput, threshold: Double): GoalValidation {
         val normalized = baseInputs.withDefaultAssumptionCurves()
@@ -222,7 +225,7 @@ object GoalSolverLogic {
             .minOfOrNull { funzioneDegradoPerEta(it, normalized) }
             ?.coerceIn(0.0, 1.0)
             ?: 1.0
-        val maxAchievable = ceiling.coerceIn(0.0, 1.0)
+        val maxAchievable = (ceiling * minDegradation).coerceIn(0.0, 1.0)
         return GoalValidation(
             isAchievable = threshold <= maxAchievable,
             maxAchievableUtility = maxAchievable,
@@ -281,8 +284,9 @@ object GoalSolverLogic {
                 "Happiness threshold " + "%.4f".format(Locale.US, threshold) +
                     " is above the maximum achievable utility " +
                     "%.4f".format(Locale.US, validation.maxAchievableUtility) +
-                    " (raw utility curve ceiling " + "%.4f".format(Locale.US, validation.utilityCurveCeiling) +
-                    "). Lower the threshold or edit the utility curve."
+                    " (utility curve ceiling " + "%.4f".format(Locale.US, validation.utilityCurveCeiling) +
+                    " x minimum age degradation " + "%.4f".format(Locale.US, validation.minDegradation) +
+                    "). Lower the threshold or edit the curves."
             )
         }
 
@@ -298,7 +302,7 @@ object GoalSolverLogic {
             return years.all { year ->
                 year.debtAmount <= DEBT_EPSILON &&
                     !year.violazioneLascito &&
-                    year.monthlyRawUtilitySamples.all { it >= threshold - UTILITY_EPSILON }
+                    year.monthlyUtilitySamples.all { it >= threshold - UTILITY_EPSILON }
             }
         }
 
