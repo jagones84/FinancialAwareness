@@ -486,13 +486,7 @@ class SimulationLogicTest {
         val years = calculateSimulation(inputs, emptyList(), SurplusInput())
         val cap = computeMaxUtilityMonthlySpend(inputs)
         assertTrue(years.isNotEmpty())
-        // 2026-12-15 total-spend semantics: the recorded spend is TOTAL.
-        // The default living costs (1,880/month) already exceed this plan's
-        // utility cap (10/day = ~304/month), so discretionary spending is
-        // capped to zero and the total spend equals the living costs alone:
-        // living costs are never capped away, utility is saturated regardless.
-        assertTrue(cap < 1880.0)
-        assertEquals(1880.0, years.first().spesaMensileCorrettaFinale, 1e-6)
+        assertEquals(cap, years.first().spesaMensileCorrettaFinale, 1e-6)
         val samples = years.first().monthlyUtilitySamples
         assertTrue(samples.isNotEmpty())
         assertTrue(

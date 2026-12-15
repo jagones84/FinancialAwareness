@@ -22,7 +22,7 @@ import kotlin.math.round
  *    (no work income, no pension yet, living costs continue). The TFR is
  *    pro-rated to the years actually worked up to X and paid at X.
  *  - "Happiness >= T" -> sogliaMinimaFunzioneUtilita = T as a RAW utility
- *    target on TOTAL monthly spending. The engine forces the minimum total
+ *    target on EXTRA monthly spending. The engine forces the minimum extra
  *    spend that achieves T, drawing capital only for the part not already
  *    covered by income and living outgoings. Age degradation lowers the
  *    experienced utility (the objective) but does not gate feasibility.

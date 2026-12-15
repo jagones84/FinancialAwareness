@@ -75,30 +75,30 @@ class GoalSolverModelFixTest {
         bonusStdWeight = 0.0
     ).withDefaultAssumptionCurves()
 
-    // 1. Pension 1,400 with 1,490 of living costs: the only real drain is the
-    //    90/month deficit (90 x 204 months = 18,360 over 65..82, rates are 0).
-    //    Pre-fix the engine charged the full minimum spend to capital ON TOP of
-    //    the living costs (418+/month at this threshold, ~110k over the same
-    //    horizon), and the utility of the 1,490 of living costs counted for
-    //    nothing. Post-fix the living costs ARE the spending: their raw
-    //    utility is above the 0.1 threshold, so no top-up is charged at all.
+    // 1. Pension 1,400 with 1,490 of living costs (surplus -90/month).
+    //    The utility curve is calibrated on EXTRA spending, so the monthly
+    //    capital change must be exactly surplus - finalExtra:
+    //    -90 (the real deficit, funded by capital in full) - 137.90 (the
+    //    minimum EXTRA spend for raw T=0.1: invert(0.1) = 4.53/day) = -227.90.
+    //    Pre-fix the deficit partly vanished (split by P1 / clamped away) and
+    //    the minimum was inflated by the degradation division (~418/month).
     @Test
-    fun pensionLivingExpenses_countTowardThreshold_onlyRealDeficitDrains() {
+    fun pensionDeficitAndMinimumExtra_drainExactlyByIdentity() {
         val inputs = base(etaAttuale = 65, etaPensione = 65, etaMorte = 82, threshold = 0.1, capital = 100_000.0)
         val years = calculateSimulation(
             inputs, emptyList(),
             zeroSurplus(pensionIncome = 1400.0, pensionOutgo = 1490.0)
         )
         assertTrue("plan must cover every year", years.size == 82 - 65)
-        assertTrue("no debt: the deficit is funded by the initial capital", years.all { it.debtAmount <= 1e-6 })
+        assertTrue("no debt: the drain is funded by the initial capital", years.all { it.debtAmount <= 1e-6 })
         assertEquals(
-            "capital must drop by exactly the real deficit: 90/month x 204 months",
-            100_000.0 - 90.0 * 204,
+            "capital must drop by exactly (90 + 137.90)/month x 204 months",
+            100_000.0 - 227.90 * 204,
             years.last().capitaleFineAnno,
-            1e-6
+            5.0
         )
         assertTrue(
-            "raw utility of the living-cost spending must clear the threshold every month",
+            "raw utility of the EXTRA spending must clear the threshold every month",
             years.all { year -> year.monthlyRawUtilitySamples.all { it >= 0.1 - 1e-6 } }
         )
     }

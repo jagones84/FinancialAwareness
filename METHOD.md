@@ -19,15 +19,18 @@ this same function.
 - explicit **debt bucket** — a shortfall is not clipped, it becomes debt
 - **one-time expenses** at chosen ages, with a cumulative utility offset applying from the
   event age onward to the *experienced* utility (it never raises the spending floor)
-- **forced minimum TOTAL spend**: the engine always spends in total at least what is
-  required to keep the raw utility of total spending at or above the happiness
-  threshold, drawing capital only for the part not already covered by income
+- **forced minimum EXTRA spend**: the utility curve is calibrated on EXTRA daily
+  spending (the discretionary part above living costs — the results table's
+  "Extra €/d" column). The engine always spends at least the extra amount required
+  to keep the raw utility of extra spending at or above the happiness threshold,
+  drawing the shortfall from capital
 - **three phases**: work (before the stop-work age), bridge (stop-work age → pension
   age: no work income, no pension yet, living costs continue), pension (from the real
   pension age). With no separate stop-work age the bridge is empty
-- **accounting identity**: every month, `Δcapital = income − totalSpend` (plus interest
-  and scheduled events). A negative surplus is a deficit funded by capital in full;
-  income above the utility cap that is not spent stays in capital
+- **accounting identity**: every month, `Δcapital = surplus − extraSpend` (plus interest
+  and scheduled events), i.e. `income − outgo − extraSpend`. A negative surplus is a
+  deficit funded by capital in full; surplus above the utility cap that is not spent
+  stays in capital
 - **events in the past**: an inheritance or TFR dated before the current age is credited
   at month 0 instead of silently vanishing; events at/after the death age never fire
 
@@ -38,7 +41,8 @@ death net worth `NW`.
 
 Utility is an explicit, user-editable function — not a hidden heuristics:
 
-- `u(spend)` — baseline logistic over **total** spending (living costs + discretionary)
+- `u(spend)` — baseline logistic over **extra** spending (the discretionary part above
+  living costs; the curve's own calibration label is "Extra daily spending")
 - `fdeg(age)` — age-degradation curve (editable points)
 - monthly sample: `u_m = u(spend_m) × fdeg(age_m)` — the *experienced* utility, used by
   the objective. The happiness **threshold** is a target on the *raw* utility
@@ -128,10 +132,11 @@ capital below which the plan breaks. Strictly more information than one limit pa
 | 40 | 0.30 | ≈ 205 078 € |
 
 Verified: `−2 000 €` ⇒ infeasible. Monotonic in `T` ✓. (Pre-fix this row read
-≈ 275 391 €: the old floor divided the threshold by the degradation factor and
-charged the minimum spend on top of living costs already subtracted from income.
-Cross-check of the new value: the raw floor at T = 0.30 is ≈ 606 €/month of total
-spending over 504 months; its present value at 2 % is ≈ 205 k€.)
+≈ 275 391 €: the old floor divided the threshold by the degradation factor, which
+inflated the required extra spend steeply with age. Cross-check of the new value:
+the raw floor at T = 0.30 is ≈ 606 €/month of extra spending over 504 months; its
+present value at 2 % is ≈ 205 k€. Note: the zero-income reference scenario has no
+living costs, so extra and total spending coincide there.)
 
 ## 5. Known ceiling constraint
 

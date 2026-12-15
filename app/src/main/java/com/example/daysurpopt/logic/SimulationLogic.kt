@@ -123,7 +123,7 @@ fun utilitaDaSpesa(eta: Int, spesaMensile: Double, inputs: FinancialInput): Doub
     return utilitaDaSpesa(eta.toDouble(), spesaMensile, inputs)
 }
 
-/** Raw utility of a monthly TOTAL spend, before the age-degradation factor. */
+/** Raw utility of a monthly EXTRA spend, before the age-degradation factor. */
 fun utilitaRawDaSpesa(spesaMensile: Double, inputs: FinancialInput): Double {
     val curve = inputs.utilityCurvePoints?.let(::sortedFiniteCurve)?.takeIf { it.size >= 2 }
 
@@ -168,7 +168,7 @@ private fun monthlyRateFromAnnual(annualRate: Double): Double {
 }
 
 /**
- * Minimum monthly TOTAL spend whose RAW utility equals the threshold.
+ * Minimum monthly EXTRA spend whose RAW utility equals the threshold.
  * The threshold is a spending target: age degradation lowers the experienced
  * utility (and therefore the objective), but it must not make the threshold
  * financially unreachable, and a one-off expense's utility offset must not
@@ -363,10 +363,9 @@ fun calculateSimulation(
         }
 
         // The forecast mirrors the main loop's accounting exactly (2026-12-15
-        // fix): each month the capital change is saving - top-up, where the
-        // top-up is only the part of the minimum TOTAL spend not already
-        // covered by that month's income. The old forecast subtracted the
-        // whole minimum spend on top of the surplus, a third accounting that
+        // fix): each month the capital change is surplus - final EXTRA spend
+        // (draw excluded, as before). The old forecast subtracted the whole
+        // minimum spend on top of the surplus, a third accounting that
         // disagreed with the loop it was gating.
         fun forecastFinalWithMinimumSpend(fromMonth: Int, startCapital: Double, startDebt: Double): Double {
             var forecastCapital = startCapital
@@ -380,13 +379,9 @@ fun calculateSimulation(
                 forecastCapital -= expenseAmountByMonth[m]
                 val cf = monthlyCashflowForAge(ageM, inputs, surplusData, surplusOffset)
                 val savingM = if (m < p2Month && cf.surplus > 0.0) inputs.p1SavingRatioSurplus * cf.surplus else 0.0
-                val plannedM = cf.outgo + (cf.surplus - savingM).coerceAtLeast(0.0)
-                val finalM = max(
-                    min(plannedM, max(maxUtilSpendMonthly, cf.outgo)),
-                    minimumSpendByMonth[m]
-                )
-                // Adjustment is measured against income - saving (see main loop).
-                forecastCapital += savingM - (finalM - (cf.income - savingM))
+                val plannedM = cf.surplus - savingM
+                val finalM = max(min(plannedM, maxUtilSpendMonthly), minimumSpendByMonth[m])
+                forecastCapital += cf.surplus - finalM
                 if (forecastCapital < 0.0) {
                     forecastDebt += -forecastCapital
                     forecastCapital = 0.0
@@ -468,28 +463,25 @@ fun calculateSimulation(
                 normalizeBalances()
             }
 
-            // TOTAL spending (2026-12-15 model fix): living outgoings are
-            // spending too. The utility curve is calibrated on total EUR/day,
-            // so the spend that generates utility is outgo + the un-saved
-            // surplus + any capital draw — and the minimum spend is a floor on
-            // that total, not an extra charge on top of the outgoings.
-            // The capital adjustment is signed: a shortfall below the floor is
-            // drawn from capital; income above the utility cap that is not
-            // spent stays in capital instead of vanishing.
-            // Planned TOTAL spend: living outgoings plus the discretionary
-            // part clamped at 0 — a negative surplus is a deficit that capital
-            // must fund to sustain the living costs, not negative spending.
-            // Living costs themselves are never capped by the utility cap.
-            // The capital ADJUSTMENT is instead measured against
-            // (income - saving + draw): that is what makes the month's capital
-            // change exactly income - finalSpend, deficit included.
-            val plannedSpend = cashflow.outgo + (spendSurplus + draw).coerceAtLeast(0.0)
+            // EXTRA spending (corrected 2026-12-15, same day): the utility
+            // curve is calibrated on EXTRA daily spending — the discretionary
+            // part above living costs (see strings: "Extra daily spending for
+            // utility~0.9", table column "Extra EUR/d"). The spend that
+            // generates utility is therefore the un-saved surplus plus any
+            // capital draw, and the minimum spend is a floor on that EXTRA
+            // part. An earlier revision of this fix wrongly used TOTAL
+            // spending (outgo + extra): the table saturated at the cap and
+            // the curve stopped discriminating.
+            // The capital adjustment is signed and measured against the
+            // unclamped base (spendSurplus + draw): a shortfall below the
+            // floor is drawn from capital, unspent surplus above the cap
+            // stays in capital, and a NEGATIVE surplus (a deficit: living
+            // costs above income) drains capital in full — the month's
+            // capital change is exactly surplus - finalSpend.
+            val plannedSpend = spendSurplus + draw
             val minimumSpend = minimumSpendByMonth[month]
-            val finalSpend = max(
-                min(plannedSpend, max(maxUtilSpendMonthly, cashflow.outgo)),
-                minimumSpend
-            )
-            val spendAdjustment = finalSpend - (cashflow.income - monthlySaving + draw)
+            val finalSpend = max(min(plannedSpend, maxUtilSpendMonthly), minimumSpend)
+            val spendAdjustment = finalSpend - plannedSpend
 
             if (spendAdjustment != 0.0) {
                 capital -= spendAdjustment
