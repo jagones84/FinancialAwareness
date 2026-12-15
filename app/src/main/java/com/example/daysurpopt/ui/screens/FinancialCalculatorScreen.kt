@@ -963,6 +963,60 @@ private fun GoalSolverDialog(
                                 modifier = Modifier.fillMaxWidth()
                             )
                         }
+                        val selRow = selectedRow
+                        val nominalObj = sweepResult.nominalObjective
+                        if (selRow?.objective != null && nominalObj != null) {
+                            val goalObj = selRow.objective!!
+                            val eur: (Double) -> String = { v ->
+                                String.format(java.util.Locale.US, "%,.0f €", v)
+                            }
+                            HorizontalDivider()
+                            Text(
+                                text = stringResource(R.string.goal_solver_compare_title),
+                                style = MaterialTheme.typography.labelMedium
+                            )
+                            Text(
+                                text = stringResource(
+                                    R.string.goal_solver_compare_goal,
+                                    sweepResult.stopWorkAge,
+                                    eur(selRow.requiredCapital ?: 0.0),
+                                    goalObj.utilityIntegral,
+                                    goalObj.fObjW
+                                ),
+                                style = MaterialTheme.typography.bodySmall
+                            )
+                            Text(
+                                text = stringResource(
+                                    R.string.goal_solver_compare_nominal,
+                                    inputs.etaPensione,
+                                    eur(sweepResult.currentCapital),
+                                    nominalObj.utilityIntegral,
+                                    nominalObj.fObjW
+                                ),
+                                style = MaterialTheme.typography.bodySmall
+                            )
+                            val dInt = goalObj.utilityIntegral - nominalObj.utilityIntegral
+                            val dObj = goalObj.fObjW - nominalObj.fObjW
+                            Text(
+                                text = stringResource(R.string.goal_solver_compare_delta, dInt, dObj),
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = if (dInt >= 0) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error
+                            )
+                            val capDelta = (selRow.requiredCapital ?: 0.0) - sweepResult.currentCapital
+                            Text(
+                                text = if (capDelta > 0) {
+                                    stringResource(R.string.goal_solver_compare_capital_more, eur(capDelta))
+                                } else {
+                                    stringResource(R.string.goal_solver_compare_capital_less, eur(-capDelta))
+                                },
+                                style = MaterialTheme.typography.bodySmall
+                            )
+                            Text(
+                                text = stringResource(R.string.goal_solver_compare_note),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
                         Button(
                             onClick = { selectedRow?.let(onApply) },
                             enabled = selectedRow != null && selectedRow!!.isFeasible,

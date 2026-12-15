@@ -179,4 +179,28 @@ class GoalSolverModelFixTest {
             1e-6
         )
     }
+
+    // 7. Sweep rows carry the lifetime objective of their goal plan, and the
+    //    sweep carries the NOMINAL plan's objective (user's own plan, works to
+    //    the real pension age, his actual capital) for comparison.
+    @Test
+    fun sweep_carriesGoalAndNominalObjectives() {
+        val inputs = base(etaAttuale = 42, etaPensione = 65, etaMorte = 82, threshold = 0.22, capital = 100_000.0)
+            .copy(eredita = 169_000.0, etaRicevimentoEredita = 57, tfrNetto = 100_000.0)
+        val sweep = GoalSolverLogic.solveCapitalVsSavingRatio(
+            inputs, emptyList(),
+            zeroSurplus(workIncome = 3079.0, pensionIncome = 1400.0, pensionOutgo = 1382.0),
+            stopWorkAge = 55, threshold = 0.22
+        )
+        val nominal = sweep.nominalObjective
+        assertTrue("nominal objective must be computed", nominal != null)
+        assertTrue("nominal lifetime integral must be positive", nominal!!.utilityIntegral > 0.0)
+        assertEquals("nominal is evaluated at the user's actual capital", 100_000.0, sweep.currentCapital, 0.0)
+        val feasible = sweep.rows.filter { it.isFeasible }
+        assertTrue("at least one feasible row expected", feasible.isNotEmpty())
+        assertTrue(
+            "every feasible row must carry its goal plan objective",
+            feasible.all { it.objective != null && it.objective!!.utilityIntegral > 0.0 && it.objective!!.fObjW.isFinite() }
+        )
+    }
 }

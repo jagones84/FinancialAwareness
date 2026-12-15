@@ -135,6 +135,16 @@ object GoalSolverLogic {
         val nearCurrent: (Double) -> Boolean = { abs(it - currentP1) < gridStep / 4.0 }
         val p1Values = if (grid.any(nearCurrent)) grid else grid + currentP1
 
+        // Nominal comparison baseline (user request 2026-12-15): the user's
+        // OWN current plan — works until the real pension age, with his actual
+        // capital and plan shape. The comparison is deliberately NOT at equal
+        // conditions: each goal row is evaluated at its own required capital,
+        // the nominal plan at the capital he actually has.
+        val nominalObjective = summarizePlan(
+            calculateSimulation(baseInputs.withDefaultAssumptionCurves(), specificExpenses, surplusData),
+            baseInputs
+        )
+
         val rows = p1Values.sorted().map { p1 ->
             if (!validation.isAchievable) {
                 GoalSweepRow(p1, null, false, nearCurrent(p1))
@@ -148,11 +158,49 @@ object GoalSolverLogic {
                     capitalTolerance = capitalTolerance,
                     capitalUpperBound = capitalUpperBound
                 )
-                GoalSweepRow(p1, result.requiredCapital, result.isFeasible, nearCurrent(p1))
+                val objective = if (result.isFeasible && result.requiredCapital != null) {
+                    summarizePlan(
+                        calculateSimulation(
+                            buildGoalWhatIfInputs(
+                                baseInputs.copy(p1SavingRatioSurplus = p1),
+                                threshold, stopWorkAge, result.requiredCapital, p1
+                            ),
+                            specificExpenses,
+                            surplusData
+                        ),
+                        baseInputs
+                    )
+                } else null
+                GoalSweepRow(p1, result.requiredCapital, result.isFeasible, nearCurrent(p1), objective)
             }
         }
 
-        return GoalSweepResult(threshold, stopWorkAge, validation.maxAchievableUtility, rows)
+        return GoalSweepResult(
+            threshold, stopWorkAge, validation.maxAchievableUtility, rows,
+            nominalObjective = nominalObjective,
+            currentCapital = baseInputs.capitaleIniziale
+        )
+    }
+
+    /**
+     * Lifetime utility summary of one simulated plan: the INTEGRAL of the
+     * experienced (age-degraded) monthly utility over the whole life, plus the
+     * app's objective function at the user's current stability weight. This is
+     * what lets the user judge whether retiring early is actually better than
+     * the nominal keep-working plan, not just feasible.
+     */
+    fun summarizePlan(years: List<SimulationYear>, baseInputs: FinancialInput): PlanObjectiveSummary {
+        val objectives = calculateObjectivesFromYears(years, baseInputs.bonusStdWeight, baseInputs.soldiDaConservare)
+        val integral = years.sumOf { year ->
+            if (year.monthlyUtilitySamples.isNotEmpty()) year.monthlyUtilitySamples.sum()
+            else year.funzioneUtilita * 12.0
+        }
+        return PlanObjectiveSummary(
+            utilityIntegral = integral,
+            fObjW = objectives.fObjW,
+            avgUtility = objectives.avgUtilita,
+            finalCapital = objectives.finalCapital
+        )
     }
 
     /**
@@ -304,12 +352,29 @@ data class GoalSweepRow(
     val p1: Double,
     val requiredCapital: Double?,
     val isFeasible: Boolean,
-    val isCurrentPlan: Boolean
+    val isCurrentPlan: Boolean,
+    /** Lifetime objective of THIS row's goal plan, simulated at its required capital. */
+    val objective: PlanObjectiveSummary? = null
 )
 
 data class GoalSweepResult(
     val threshold: Double,
     val stopWorkAge: Int,
     val maxAchievableUtility: Double,
-    val rows: List<GoalSweepRow>
+    val rows: List<GoalSweepRow>,
+    /** Objective of the user's nominal plan (works to pension age, actual capital). */
+    val nominalObjective: PlanObjectiveSummary? = null,
+    val currentCapital: Double = 0.0
+)
+
+/**
+ * Lifetime utility summary of a plan: [utilityIntegral] is the sum of the
+ * monthly experienced utility over the whole simulated life (utility-months),
+ * [fObjW] the app's objective function at the user's stability weight.
+ */
+data class PlanObjectiveSummary(
+    val utilityIntegral: Double,
+    val fObjW: Double,
+    val avgUtility: Double,
+    val finalCapital: Double
 )
