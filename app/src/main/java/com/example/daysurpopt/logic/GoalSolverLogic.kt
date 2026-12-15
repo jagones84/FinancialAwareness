@@ -231,9 +231,9 @@ object GoalSolverLogic {
         if (!validation.isAchievable) {
             return infeasible(
                 "Happiness threshold " + "%.4f".format(Locale.US, threshold) +
-                    " is above the maximum achievable raw utility " +
+                    " is above the maximum achievable utility " +
                     "%.4f".format(Locale.US, validation.maxAchievableUtility) +
-                    " (utility curve ceiling " + "%.4f".format(Locale.US, validation.utilityCurveCeiling) +
+                    " (raw utility curve ceiling " + "%.4f".format(Locale.US, validation.utilityCurveCeiling) +
                     "). Lower the threshold or edit the utility curve."
             )
         }

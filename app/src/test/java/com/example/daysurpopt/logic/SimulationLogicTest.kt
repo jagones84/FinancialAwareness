@@ -514,7 +514,9 @@ class SimulationLogicTest {
         val cap = computeMaxUtilityMonthlySpend(inputs)
         assertTrue(years.isNotEmpty())
         assertTrue(years.first().spesaMensileCorrettaFinale > cap)
-        val samples = years.first().monthlyUtilitySamples
+        // 2026-12-15 model fix: the floor guarantees the RAW utility target;
+        // the experienced (degraded) samples sit below it by the age factor.
+        val samples = years.first().monthlyRawUtilitySamples
         assertTrue(samples.min() >= 0.95 - 1e-6)
     }
 

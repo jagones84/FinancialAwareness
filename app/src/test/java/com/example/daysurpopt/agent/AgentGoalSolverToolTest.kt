@@ -105,7 +105,7 @@ class AgentGoalSolverToolTest {
 
     @Test
     fun run_retirement_solver_reports_ceiling_reason_when_unreachable() {
-        val output = runTool("""RUN_RETIREMENT_SOLVER {"stopWorkAge": 45, "happinessThreshold": 0.5}""")
+        val output = runTool("""RUN_RETIREMENT_SOLVER {"stopWorkAge": 45, "happinessThreshold": 0.95}""")
 
         assertTrue(output.contains("- Status: Infeasible"))
         assertTrue(

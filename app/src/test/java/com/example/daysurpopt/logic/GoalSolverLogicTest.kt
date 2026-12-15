@@ -106,7 +106,10 @@ class GoalSolverLogicTest {
         println("Minimum capital to stop working at 40 with happiness >= 0.3: ${result.requiredCapital}")
 
         assertTrue(result.isFeasible)
-        assertEquals(275390.625, result.requiredCapital!!, 1000.0)
+        // New-model golden (2026-12-15): raw threshold 0.3 needs ~606 EUR/month of
+        // TOTAL spending for 504 months; at 2% interest the present value of that
+        // annuity is ~205k (independent check: 606*12 * (1-1.02^-42)/0.02 = 205k).
+        assertEquals(205078.125, result.requiredCapital!!, 1000.0)
 
         // Engine-level double check: feasible at the solved capital, infeasible just below.
         val whatIf = GoalSolverLogic.buildGoalWhatIfInputs(
