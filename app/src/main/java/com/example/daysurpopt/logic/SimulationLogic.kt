@@ -379,8 +379,8 @@ fun calculateSimulation(
                 if (m == tfrMonth && m < monthCount) forecastCapital += inputs.tfrNetto
                 forecastCapital -= expenseAmountByMonth[m]
                 val cf = monthlyCashflowForAge(ageM, inputs, surplusData, surplusOffset)
-                val savingM = if (m < p2Month) inputs.p1SavingRatioSurplus * cf.surplus else 0.0
-                val baseTotalM = cf.outgo + (cf.surplus - savingM)
+                val savingM = if (m < p2Month && cf.surplus > 0.0) inputs.p1SavingRatioSurplus * cf.surplus else 0.0
+                val baseTotalM = cf.outgo + (cf.surplus - savingM).coerceAtLeast(0.0)
                 val finalM = max(min(baseTotalM, maxUtilSpendMonthly), minimumSpendByMonth[m])
                 forecastCapital += savingM - (finalM - baseTotalM)
                 if (forecastCapital < 0.0) {
@@ -415,7 +415,14 @@ fun calculateSimulation(
 
             val cashflow = monthlyCashflowForAge(age, inputs, surplusData, surplusOffset)
             val monthlySurplus = cashflow.surplus
-            val monthlySaving = if (month < p2Month) inputs.p1SavingRatioSurplus * monthlySurplus else 0.0
+            // A saving ratio applies to a positive surplus only: a deficit is
+            // funded by capital in full, not split by P1 (the old code saved a
+            // negative amount and let the rest of the deficit vanish).
+            val monthlySaving = if (month < p2Month && monthlySurplus > 0.0) {
+                inputs.p1SavingRatioSurplus * monthlySurplus
+            } else {
+                0.0
+            }
             val spendSurplus = monthlySurplus - monthlySaving
 
             capital += monthlySaving
@@ -465,7 +472,12 @@ fun calculateSimulation(
             // The capital adjustment is signed: a shortfall below the floor is
             // drawn from capital; income above the utility cap that is not
             // spent stays in capital instead of vanishing.
-            val baseSpend = (cashflow.outgo + spendSurplus + draw).coerceAtLeast(0.0)
+            // The clamp is on the DISCRETIONARY part only: a negative surplus
+            // is a deficit that capital must fund to sustain the living costs,
+            // it is not negative spending. Total base spend is therefore
+            // outgo + max(spendSurplus + draw, 0), and the capital change over
+            // the month is exactly income - finalSpend.
+            val baseSpend = cashflow.outgo + (spendSurplus + draw).coerceAtLeast(0.0)
             val minimumSpend = minimumSpendByMonth[month]
             val finalSpend = max(min(baseSpend, maxUtilSpendMonthly), minimumSpend)
             val spendAdjustment = finalSpend - baseSpend
