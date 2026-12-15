@@ -19,7 +19,7 @@ import org.junit.Test
  * Semantics mapped onto existing engine primitives:
  *  - "Stop working at X" -> stopWorkAge = X with the real pension age kept:
  *    bridge years have no income, the pension starts at etaPensione.
- *  - "Happiness >= T" -> sogliaMinimaFunzioneUtilita = T as a RAW target on
+ *  - "Happiness >= T" -> sogliaMinimaFunzioneUtilita = T as a RAW
  *    TOTAL spending; the engine forces the minimum total spend achieving it.
  *  - "Feasible plan" -> no debt ever, no legacy violation, all RAW samples >= T.
  *  - The what-if plan forces p3 = 0 (spend exactly the utility minimum) and
@@ -146,8 +146,19 @@ class GoalSolverLogicTest {
         val withDefaultIncome = GoalSolverLogic.solveMinimumInitialCapital(
             baseInputs(0.25, 0.0, degradationFloor = 0.5), emptyList(), SurplusInput(), 50, 0.25
         )
+        // Same living costs as the default plan, but no income at all: under
+        // extra-spend semantics the shared zeroIncomeSurplus() fixture (which
+        // also zeroes every living cost) describes a cheaper life, not the
+        // same life without income, so it cannot be used for this comparison.
+        val noIncomeSameCosts = SurplusInput(
+            stipendioMensile = 0.0,
+            premioRisultatoNettoAnnuale = 0.0,
+            tredicesimaQuattordicesimaNetto = 0.0,
+            pensioneMensileNetta = 0.0,
+            tredicesimaQuattordicesimaNettoPensione = 0.0
+        )
         val withZeroIncome = GoalSolverLogic.solveMinimumInitialCapital(
-            baseInputs(0.25, 0.0, degradationFloor = 0.5), emptyList(), zeroIncomeSurplus(), 50, 0.25
+            baseInputs(0.25, 0.0, degradationFloor = 0.5), emptyList(), noIncomeSameCosts, 50, 0.25
         )
 
         assertTrue(withDefaultIncome.isFeasible && withZeroIncome.isFeasible)

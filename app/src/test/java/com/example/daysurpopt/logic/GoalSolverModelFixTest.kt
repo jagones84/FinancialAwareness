@@ -79,7 +79,7 @@ class GoalSolverModelFixTest {
     //    The utility curve is calibrated on EXTRA spending, so the monthly
     //    capital change must be exactly surplus - finalExtra:
     //    -90 (the real deficit, funded by capital in full) - 137.90 (the
-    //    minimum EXTRA spend for raw T=0.1: invert(0.1) = 4.53/day) = -227.90.
+    //    minimum EXTRA spend for raw T=0.1: invert(0.1) ~ 4.54/day) = -228.24.
     //    Pre-fix the deficit partly vanished (split by P1 / clamped away) and
     //    the minimum was inflated by the degradation division (~418/month).
     @Test
@@ -92,10 +92,10 @@ class GoalSolverModelFixTest {
         assertTrue("plan must cover every year", years.size == 82 - 65)
         assertTrue("no debt: the drain is funded by the initial capital", years.all { it.debtAmount <= 1e-6 })
         assertEquals(
-            "capital must drop by exactly (90 + 137.90)/month x 204 months",
-            100_000.0 - 227.90 * 204,
+            "capital must drop by exactly (90 + ~138.24)/month x 204 months",
+            100_000.0 - 228.24 * 204,
             years.last().capitaleFineAnno,
-            5.0
+            2.0
         )
         assertTrue(
             "raw utility of the EXTRA spending must clear the threshold every month",
