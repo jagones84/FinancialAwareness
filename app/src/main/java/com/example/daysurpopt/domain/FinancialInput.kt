@@ -24,6 +24,10 @@ data class FinancialInput(
     val degradationCurvePoints: List<CurvePoint>? = null,
     val etaAttuale: Int = Defaults.DEFAULT_ETA_ATTUALE,
     val etaPensione: Int = Defaults.DEFAULT_ETA_PENSIONE,
+    // Age at which work income stops, when different from the pension age.
+    // Null = work stops at etaPensione (legacy behaviour). The Goal Solver sets
+    // this to model bridge years: no work income and no pension yet.
+    val stopWorkAge: Int? = null,
     val etaRicevimentoEredita: Int = Defaults.DEFAULT_ETA_EREDITA,
     val etaMorte: Int = Defaults.DEFAULT_ETA_MORTE,
     val p1SavingRatioSurplus: Double = Defaults.DEFAULT_P1_SAVING_RATIO_SURPLUS,
@@ -32,6 +36,9 @@ data class FinancialInput(
     val p4EtaAnticipataInizioSpesaCapitale: Int = Defaults.DEFAULT_P4_ETA_ANTICIPATA_INIZIO_SPESA_CAPITALE,
     val bonusStdWeight: Double = Defaults.DEFAULT_BONUS_STD_WEIGHT
 ) {
+    /** The age at which work income stops: [stopWorkAge] when set, else the pension age. */
+    fun effectiveStopWorkAge(): Int = stopWorkAge ?: etaPensione
+
     fun withDefaultAssumptionCurves(): FinancialInput {
         val hasUtility = (utilityCurvePoints?.size ?: 0) >= 2
         val hasDegradation = (degradationCurvePoints?.size ?: 0) >= 2

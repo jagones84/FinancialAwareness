@@ -123,10 +123,11 @@ fun utilitaDaSpesa(eta: Int, spesaMensile: Double, inputs: FinancialInput): Doub
     return utilitaDaSpesa(eta.toDouble(), spesaMensile, inputs)
 }
 
-fun utilitaDaSpesa(eta: Double, spesaMensile: Double, inputs: FinancialInput): Double {
+/** Raw utility of a monthly TOTAL spend, before the age-degradation factor. */
+fun utilitaRawDaSpesa(spesaMensile: Double, inputs: FinancialInput): Double {
     val curve = inputs.utilityCurvePoints?.let(::sortedFiniteCurve)?.takeIf { it.size >= 2 }
 
-    val uRaw = if (curve != null) {
+    return if (curve != null) {
         val daily = (spesaMensile / DAYS_PER_MONTH).coerceAtLeast(0.0)
         interpolateCurveY(curve, daily).coerceIn(0.0, 1.0)
     } else {
@@ -141,9 +142,11 @@ fun utilitaDaSpesa(eta: Double, spesaMensile: Double, inputs: FinancialInput): D
         val u = 1.0 / (1.0 + exp(-k * (spesaMensile - x0)))
         u.coerceIn(0.0, 1.0)
     }
+}
 
+fun utilitaDaSpesa(eta: Double, spesaMensile: Double, inputs: FinancialInput): Double {
     val fdeg = funzioneDegradoPerEta(eta, inputs)
-    return (fdeg * uRaw).coerceIn(0.0, 1.0)
+    return (fdeg * utilitaRawDaSpesa(spesaMensile, inputs)).coerceIn(0.0, 1.0)
 }
 
 private data class MonthlySimulationPoint(
@@ -151,6 +154,7 @@ private data class MonthlySimulationPoint(
     val capitaleInizioPeriodo: Double,
     val spesaMensile: Double,
     val utility: Double,
+    val rawUtility: Double = 0.0,
     val savingRatio: Double,
     val capitaleFinePeriodo: Double,
     val utilityAtThreshold: Boolean,
@@ -163,18 +167,26 @@ private fun monthlyRateFromAnnual(annualRate: Double): Double {
     return (1.0 + annualRate).pow(1.0 / 12.0) - 1.0
 }
 
+/**
+ * Minimum monthly TOTAL spend whose RAW utility equals the threshold.
+ * The threshold is a spending target: age degradation lowers the experienced
+ * utility (and therefore the objective), but it must not make the threshold
+ * financially unreachable, and a one-off expense's utility offset must not
+ * raise this floor for the rest of the user's life. Both effects were the
+ * 2026-12-15 audit's findings; the parameters are kept only for call-site
+ * compatibility of the age argument.
+ */
 private fun spesaMinimaPerEta(eta: Double, utilityOffset: Double, inputs: FinancialInput): Double {
-    val fdeg = funzioneDegradoPerEta(eta, inputs).coerceAtLeast(1e-9)
-    val requiredUtility = (inputs.sogliaMinimaFunzioneUtilita - utilityOffset).coerceAtLeast(0.0)
-    if (requiredUtility <= 0.0) return 0.0
+    val requiredRaw = inputs.sogliaMinimaFunzioneUtilita.coerceAtLeast(0.0)
+    if (requiredRaw <= 0.0) return 0.0
 
-    val requiredRaw = (requiredUtility / fdeg).coerceIn(0.0, 1.0)
+    val requiredRawClamped = requiredRaw.coerceIn(0.0, 1.0)
     val curve = inputs.utilityCurvePoints?.let(::sortedFiniteCurve)?.takeIf { it.size >= 2 }
 
     return if (curve != null) {
-        invertCurveX(curve, requiredRaw).coerceAtLeast(0.0) * DAYS_PER_MONTH
+        invertCurveX(curve, requiredRawClamped).coerceAtLeast(0.0) * DAYS_PER_MONTH
     } else {
-        val q = requiredRaw.coerceIn(1e-6, 1.0 - 1e-6)
+        val q = requiredRawClamped.coerceIn(1e-6, 1.0 - 1e-6)
         val baselineMax = Defaults.BASELINE_MAX_SPESA
         val baselineCenter = Defaults.BASELINE_CENTER
         val baselineK = Defaults.BASELINE_K
@@ -187,20 +199,54 @@ private fun spesaMinimaPerEta(eta: Double, utilityOffset: Double, inputs: Financ
     }
 }
 
-private fun monthlySurplusForAge(
+/** Monthly cashflow split into income and living outgoings. */
+private data class MonthlyCashflow(val income: Double, val outgo: Double) {
+    val surplus: Double get() = income - outgo
+}
+
+/**
+ * Three phases (2026-12-15 model fix):
+ *  - age < stopWorkAge (and < pension age): work income, work outgoings;
+ *  - stopWorkAge <= age < pension age: BRIDGE — no work income and no pension
+ *    yet; living costs continue at the pension-phase outgoings;
+ *  - age >= pension age: pension income, pension outgoings.
+ * When stopWorkAge is unset it equals the pension age and the bridge is empty,
+ * which reproduces the legacy two-phase behaviour.
+ */
+private fun monthlyCashflowForAge(
     age: Double,
     inputs: FinancialInput,
     surplusData: SurplusInput,
     surplusOffset: Double
-): Double {
+): MonthlyCashflow {
     val ageInt = floor(age).toInt()
-    var monthly = when {
-        ageInt < inputs.etaPensione -> {
-            val income = surplusData.stipendioMensile +
+    val stopAge = inputs.effectiveStopWorkAge()
+    val mutuo = if (ageInt < surplusData.mutuoAffittoFinoEta) surplusData.mutuoAffitto else 0.0
+    val pensionOutgo = mutuo +
+        surplusData.condominioPensione +
+        surplusData.bollettePensione +
+        surplusData.ciboPensione +
+        surplusData.veicoliPensione +
+        surplusData.palestraPensione +
+        surplusData.trasportiViaggiPensione +
+        surplusData.salutePensione +
+        surplusData.vacanzePensione +
+        surplusData.shoppingPensione +
+        surplusData.altroPensione
+    val cashflow = when {
+        ageInt >= inputs.etaPensione -> MonthlyCashflow(
+            income = surplusData.pensioneMensileNetta +
+                surplusData.altreEntrateMensiliPensione +
+                (surplusData.tredicesimaQuattordicesimaNettoPensione / 12.0) +
+                if (ageInt <= surplusData.bonusEventualiPersonaliPensioneMensileFinoEta) surplusData.bonusEventualiPersonaliPensioneMensile else 0.0,
+            outgo = pensionOutgo
+        )
+        ageInt < stopAge -> MonthlyCashflow(
+            income = surplusData.stipendioMensile +
                 (surplusData.premioRisultatoNettoAnnuale / 12.0) +
                 (surplusData.tredicesimaQuattordicesimaNetto / 12.0) +
-                if (ageInt <= surplusData.bonusEventualiPersonaliMensileFinoEta) surplusData.bonusEventualiPersonaliMensile else 0.0
-            val outgo = (if (ageInt < surplusData.mutuoAffittoFinoEta) surplusData.mutuoAffitto else 0.0) +
+                if (ageInt <= surplusData.bonusEventualiPersonaliMensileFinoEta) surplusData.bonusEventualiPersonaliMensile else 0.0,
+            outgo = mutuo +
                 surplusData.condominioLavorativa +
                 surplusData.bolletteLavorativa +
                 surplusData.ciboLavorativa +
@@ -211,31 +257,22 @@ private fun monthlySurplusForAge(
                 surplusData.vacanzeLavorativa +
                 surplusData.shoppingLavorativa +
                 surplusData.altroLavorativa
-            income - outgo
-        }
-        else -> {
-            val income = surplusData.pensioneMensileNetta +
-                surplusData.altreEntrateMensiliPensione +
-                (surplusData.tredicesimaQuattordicesimaNettoPensione / 12.0) +
-                if (ageInt <= surplusData.bonusEventualiPersonaliPensioneMensileFinoEta) surplusData.bonusEventualiPersonaliPensioneMensile else 0.0
-            val outgo = (if (ageInt < surplusData.mutuoAffittoFinoEta) surplusData.mutuoAffitto else 0.0) +
-                surplusData.condominioPensione +
-                surplusData.bollettePensione +
-                surplusData.ciboPensione +
-                surplusData.veicoliPensione +
-                surplusData.palestraPensione +
-                surplusData.trasportiViaggiPensione +
-                surplusData.salutePensione +
-                surplusData.vacanzePensione +
-                surplusData.shoppingPensione +
-                surplusData.altroPensione
-            income - outgo
-        }
+        )
+        else -> MonthlyCashflow(income = 0.0, outgo = pensionOutgo)
     }
-
-    monthly += surplusOffset * DAYS_PER_MONTH
-    return monthly
+    return if (surplusOffset != 0.0) {
+        cashflow.copy(income = cashflow.income + surplusOffset * DAYS_PER_MONTH)
+    } else {
+        cashflow
+    }
 }
+
+private fun monthlySurplusForAge(
+    age: Double,
+    inputs: FinancialInput,
+    surplusData: SurplusInput,
+    surplusOffset: Double
+): Double = monthlyCashflowForAge(age, inputs, surplusData, surplusOffset).surplus
 
 private fun aggregateMonthlyPoints(monthly: List<MonthlySimulationPoint>): List<SimulationYear> {
     if (monthly.isEmpty()) return emptyList()
@@ -259,7 +296,8 @@ private fun aggregateMonthlyPoints(monthly: List<MonthlySimulationPoint>): List<
                 debtAmount = points.last().debtAmount,
                 debtRepayment = points.sumOf { it.debtRepayment },
                 capitaleEroso = opening - ending,
-                monthlyUtilitySamples = utilitySamples
+                monthlyUtilitySamples = utilitySamples,
+                monthlyRawUtilitySamples = points.map { it.rawUtility }
             )
         }
 }
@@ -299,8 +337,11 @@ fun calculateSimulation(
         }
         val pensionMonth = max(0, ((inputs.etaPensione - startAge) * 12).roundToInt())
 
-        val inheritanceMonth = ((inputs.etaRicevimentoEredita - startAge) * 12.0).roundToInt()
-        val tfrMonth = ((inputs.etaPensione - startAge) * 12.0).roundToInt()
+        // Event months: an event dated BEFORE the current age is credited at
+        // month 0 (it is part of the plan the user entered, not silently
+        // dropped); an event at/after the death age never fires.
+        val inheritanceMonth = ((inputs.etaRicevimentoEredita - startAge) * 12.0).roundToInt().coerceAtLeast(0)
+        val tfrMonth = ((inputs.effectiveStopWorkAge() - startAge) * 12.0).roundToInt().coerceAtLeast(0)
 
         var capital = inputs.capitaleIniziale
         var debt = 0.0
@@ -321,6 +362,12 @@ fun calculateSimulation(
             return repaid
         }
 
+        // The forecast mirrors the main loop's accounting exactly (2026-12-15
+        // fix): each month the capital change is saving - top-up, where the
+        // top-up is only the part of the minimum TOTAL spend not already
+        // covered by that month's income. The old forecast subtracted the
+        // whole minimum spend on top of the surplus, a third accounting that
+        // disagreed with the loop it was gating.
         fun forecastFinalWithMinimumSpend(fromMonth: Int, startCapital: Double, startDebt: Double): Double {
             var forecastCapital = startCapital
             var forecastDebt = startDebt
@@ -328,11 +375,14 @@ fun calculateSimulation(
                 val ageM = startAge + m / 12.0
                 forecastCapital *= (1.0 + capitalMonthlyRate)
                 if (forecastDebt > 0.0) forecastDebt *= (1.0 + debtMonthlyRate)
-                if (m == inheritanceMonth) forecastCapital += inputs.eredita
-                if (m == tfrMonth) forecastCapital += inputs.tfrNetto
+                if (m == inheritanceMonth && m < monthCount) forecastCapital += inputs.eredita
+                if (m == tfrMonth && m < monthCount) forecastCapital += inputs.tfrNetto
                 forecastCapital -= expenseAmountByMonth[m]
-                forecastCapital += monthlySurplusForAge(ageM, inputs, surplusData, surplusOffset) -
-                    minimumSpendByMonth[m]
+                val cf = monthlyCashflowForAge(ageM, inputs, surplusData, surplusOffset)
+                val savingM = if (m < p2Month) inputs.p1SavingRatioSurplus * cf.surplus else 0.0
+                val baseTotalM = cf.outgo + (cf.surplus - savingM)
+                val finalM = max(min(baseTotalM, maxUtilSpendMonthly), minimumSpendByMonth[m])
+                forecastCapital += savingM - (finalM - baseTotalM)
                 if (forecastCapital < 0.0) {
                     forecastDebt += -forecastCapital
                     forecastCapital = 0.0
@@ -363,7 +413,8 @@ fun calculateSimulation(
 
             var debtRepayment = normalizeBalances()
 
-            val monthlySurplus = monthlySurplusForAge(age, inputs, surplusData, surplusOffset)
+            val cashflow = monthlyCashflowForAge(age, inputs, surplusData, surplusOffset)
+            val monthlySurplus = cashflow.surplus
             val monthlySaving = if (month < p2Month) inputs.p1SavingRatioSurplus * monthlySurplus else 0.0
             val spendSurplus = monthlySurplus - monthlySaving
 
@@ -406,16 +457,25 @@ fun calculateSimulation(
                 normalizeBalances()
             }
 
-            val baseSpend = (spendSurplus + draw).coerceAtLeast(0.0)
+            // TOTAL spending (2026-12-15 model fix): living outgoings are
+            // spending too. The utility curve is calibrated on total EUR/day,
+            // so the spend that generates utility is outgo + the un-saved
+            // surplus + any capital draw — and the minimum spend is a floor on
+            // that total, not an extra charge on top of the outgoings.
+            // The capital adjustment is signed: a shortfall below the floor is
+            // drawn from capital; income above the utility cap that is not
+            // spent stays in capital instead of vanishing.
+            val baseSpend = (cashflow.outgo + spendSurplus + draw).coerceAtLeast(0.0)
             val minimumSpend = minimumSpendByMonth[month]
             val finalSpend = max(min(baseSpend, maxUtilSpendMonthly), minimumSpend)
-            val additionalSpendNeeded = (finalSpend - baseSpend).coerceAtLeast(0.0)
+            val spendAdjustment = finalSpend - baseSpend
 
-            if (additionalSpendNeeded > 0.0) {
-                capital -= additionalSpendNeeded
+            if (spendAdjustment != 0.0) {
+                capital -= spendAdjustment
                 normalizeBalances()
             }
 
+            val rawUtility = utilitaRawDaSpesa(finalSpend, inputs)
             val utility = (utilitaDaSpesa(age, finalSpend, inputs) + cumulativeUtilityOffset).coerceAtMost(1.0)
             val savingRatioEffettivo = if (monthlySurplus > 0.0) (monthlySaving / monthlySurplus) else 0.0
             val violazioneLascito = month == monthCount - 1 && (capital - debt) < (inputs.soldiDaConservare - 1.0)
@@ -426,9 +486,11 @@ fun calculateSimulation(
                     capitaleInizioPeriodo = openingCapital,
                     spesaMensile = finalSpend,
                     utility = if (utility.isFinite()) utility else -1.0,
+                    rawUtility = if (rawUtility.isFinite()) rawUtility else -1.0,
                     savingRatio = savingRatioEffettivo,
                     capitaleFinePeriodo = capital,
-                    utilityAtThreshold = abs(finalSpend - minimumSpend) <= 1e-6 && minimumSpend > 0.0,
+                    utilityAtThreshold = minimumSpend > 0.0 &&
+                        rawUtility >= inputs.sogliaMinimaFunzioneUtilita - 1e-6,
                     debtAmount = debt,
                     debtRepayment = debtRepayment,
                     violazioneLascito = violazioneLascito

@@ -1,0 +1,174 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Copyright (c) 2026 jagones84
+
+package com.example.daysurpopt.logic
+
+import com.example.daysurpopt.domain.FinancialInput
+import com.example.daysurpopt.domain.SpecificExpense
+import com.example.daysurpopt.domain.SurplusInput
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+/**
+ * Regression tests for the 2026-12-15 Goal Solver model audit.
+ *
+ * Each test is red on the pre-fix engine/solver and green after the fix:
+ *  1. Living expenses are spending: the utility threshold is evaluated on
+ *     TOTAL spending (living costs + discretionary), and the minimum spend is
+ *     not charged to capital a second time on top of them.
+ *  2. The happiness threshold is a RAW (spending) utility target: age
+ *     degradation affects experienced utility (the objective), but cannot make
+ *     a threshold financially unreachable at any capital.
+ *  3. "Stop working at X" is not "pension starts at X": bridge years have no
+ *     pension income, and the TFR is pro-rated to the years actually worked.
+ *  4. An inheritance dated before the current age is credited at month 0
+ *     instead of silently vanishing.
+ *  5. A one-off expense's utility offset does not raise the minimum spend
+ *     (and therefore the capital drain) for the rest of the user's life.
+ */
+class GoalSolverModelFixTest {
+
+    private fun zeroSurplus(
+        workIncome: Double = 0.0,
+        pensionIncome: Double = 0.0,
+        pensionOutgo: Double = 0.0
+    ): SurplusInput = SurplusInput(
+        stipendioMensile = workIncome,
+        premioRisultatoNettoAnnuale = 0.0,
+        tredicesimaQuattordicesimaNetto = 0.0,
+        pensioneMensileNetta = pensionIncome,
+        tredicesimaQuattordicesimaNettoPensione = 0.0,
+        mutuoAffitto = 0.0,
+        mutuoAffittoFinoEta = 0,
+        condominioLavorativa = 0.0, bolletteLavorativa = 0.0, ciboLavorativa = 0.0,
+        veicoliLavorativa = 0.0, palestraLavorativa = 0.0, trasportiViaggiLavorativa = 0.0,
+        saluteLavorativa = 0.0, vacanzeLavorativa = 0.0, shoppingLavorativa = 0.0, altroLavorativa = 0.0,
+        condominioPensione = 0.0, bollettePensione = 0.0, ciboPensione = pensionOutgo,
+        veicoliPensione = 0.0, palestraPensione = 0.0, trasportiViaggiPensione = 0.0,
+        salutePensione = 0.0, vacanzePensione = 0.0, shoppingPensione = 0.0, altroPensione = 0.0
+    )
+
+    private fun base(
+        etaAttuale: Int = 40,
+        etaPensione: Int = 65,
+        etaMorte: Int = 82,
+        threshold: Double = 0.2,
+        capital: Double = 0.0
+    ): FinancialInput = FinancialInput(
+        eredita = 0.0,
+        etaRicevimentoEredita = 90,
+        soldiDaConservare = 0.0,
+        tfrNetto = 0.0,
+        tassoGuadagnoInteresse = 0.0,
+        tassoInteresseDebito = 0.0,
+        sogliaMinimaFunzioneUtilita = threshold,
+        capitaleIniziale = capital,
+        valoreSpesaGiornalieraMaxUtilita = 82.0,
+        etaAttuale = etaAttuale,
+        etaPensione = etaPensione,
+        etaMorte = etaMorte,
+        p1SavingRatioSurplus = 0.0,
+        p2EtaFineRisparmioNoCapitale = etaPensione,
+        p3PercentualeCapitaleDaSpendereAnnualmente = 0.0,
+        p4EtaAnticipataInizioSpesaCapitale = etaPensione,
+        bonusStdWeight = 0.0
+    ).withDefaultAssumptionCurves()
+
+    // 1. Pension 1,400 with 1,490 of living costs: total spending IS the income
+    //    (1,400/month), whose raw utility is well above a 0.1 threshold.
+    //    Pre-fix the engine charged the full minimum spend to capital on top of
+    //    the living costs, creating debt out of nothing.
+    @Test
+    fun pensionLivingExpenses_countTowardThreshold_noCapitalDrain() {
+        val inputs = base(etaAttuale = 65, etaPensione = 65, etaMorte = 82, threshold = 0.1)
+        val years = calculateSimulation(
+            inputs, emptyList(),
+            zeroSurplus(pensionIncome = 1400.0, pensionOutgo = 1490.0)
+        )
+        assertTrue("plan must cover every year", years.size == 82 - 65)
+        assertTrue(
+            "no debt may arise: living expenses already fund the threshold spend",
+            years.all { it.debtAmount <= 1e-6 }
+        )
+        assertTrue(
+            "capital must not be drained by a second charge of the minimum spend",
+            years.all { it.capitaleFineAnno >= -1e-6 }
+        )
+    }
+
+    // 2. With default curves the degraded ceiling at 82 is ~0.293, so a 0.3
+    //    threshold was rejected before any simulation. As a RAW spending
+    //    target 0.3 only needs ~680 EUR/month, which this income covers.
+    @Test
+    fun threshold03_isFeasibleWithDefaultCurves_whenIncomeCoversTheSpend() {
+        val inputs = base(etaAttuale = 40, etaPensione = 65, etaMorte = 82, threshold = 0.3)
+        val surplus = zeroSurplus(workIncome = 4000.0, pensionIncome = 4000.0)
+        val result = GoalSolverLogic.solveMinimumInitialCapital(
+            inputs, emptyList(), surplus, stopWorkAge = 60, threshold = 0.3
+        )
+        assertTrue("0.3 must be feasible as a raw threshold: ${result.reason}", result.isFeasible)
+    }
+
+    // 3a. Stopping at 55 with a real pension age of 67 must cost MORE than the
+    //     old conflated model (pension from 55), because of the bridge years.
+    @Test
+    fun bridgeYears_makeEarlyStopMoreExpensiveThanPensionAtStopAge() {
+        val surplus = zeroSurplus(workIncome = 3000.0, pensionIncome = 3000.0)
+        val bridge = GoalSolverLogic.solveMinimumInitialCapital(
+            base(etaAttuale = 40, etaPensione = 67, threshold = 0.2),
+            emptyList(), surplus, stopWorkAge = 55, threshold = 0.2
+        )
+        val conflated = GoalSolverLogic.solveMinimumInitialCapital(
+            base(etaAttuale = 40, etaPensione = 55, threshold = 0.2),
+            emptyList(), surplus, stopWorkAge = 55, threshold = 0.2
+        )
+        assertTrue(bridge.isFeasible && conflated.isFeasible)
+        assertTrue(
+            "bridge years without pension income must require more capital " +
+                "(${bridge.requiredCapital} vs ${conflated.requiredCapital})",
+            bridge.requiredCapital!! > conflated.requiredCapital!! + 10_000.0
+        )
+    }
+
+    // 3b. The what-if plan keeps the real pension age and pro-rates the TFR.
+    @Test
+    fun whatIf_keepsRealPensionAge_andProRatesTfr() {
+        val base = base(etaAttuale = 40, etaPensione = 65).copy(tfrNetto = 100_000.0)
+        val early = GoalSolverLogic.buildGoalWhatIfInputs(base, 0.2, 55, 0.0)
+        assertEquals(65, early.etaPensione)
+        assertEquals(55, early.stopWorkAge)
+        assertEquals(100_000.0 * 15.0 / 25.0, early.tfrNetto, 1e-6)
+
+        val atPension = GoalSolverLogic.buildGoalWhatIfInputs(base, 0.2, 65, 0.0)
+        assertEquals(100_000.0, atPension.tfrNetto, 1e-6)
+    }
+
+    // 4. Inheritance dated before the current age: credited, not dropped.
+    @Test
+    fun inheritanceBeforeCurrentAge_isCredited() {
+        val inputs = base(etaAttuale = 50, etaPensione = 65, etaMorte = 60, threshold = 0.0)
+            .copy(eredita = 50_000.0, etaRicevimentoEredita = 45)
+        val years = calculateSimulation(inputs, emptyList(), zeroSurplus())
+        assertEquals(50_000.0, years.last().capitaleFineAnno, 1e-6)
+    }
+
+    // 5. A one-off expense with a negative utility offset must not change the
+    //    capital trajectory: the offset scores utility, it is not a perpetual
+    //    monthly charge.
+    @Test
+    fun oneOffExpenseOffset_doesNotChangeCapitalTrajectory() {
+        val inputs = base(etaAttuale = 40, etaPensione = 65, etaMorte = 50, threshold = 0.2, capital = 100_000.0)
+        val plain = calculateSimulation(inputs, emptyList(), zeroSurplus())
+        val withOffset = calculateSimulation(
+            inputs,
+            listOf(SpecificExpense(age = 45, amount = 0.0, utilityOffset = -0.05)),
+            zeroSurplus()
+        )
+        assertEquals(
+            plain.last().capitaleFineAnno,
+            withOffset.last().capitaleFineAnno,
+            1e-6
+        )
+    }
+}

@@ -16,16 +16,20 @@ import kotlin.math.round
  * "how much capital do I need to accumulate so that I can stop working at age X
  * while keeping my happiness (utility) at or above threshold T?".
  *
- * Semantics (mapped onto existing engine primitives, no new persistent inputs):
- *  - "Stop working at X" -> etaPensione = X: the work-income bucket stops at X and
- *    the pension income of the given [SurplusInput] applies afterwards. Pass a
- *    zero-income SurplusInput for a pure capital-based plan.
- *  - "Happiness >= T" -> sogliaMinimaFunzioneUtilita = T. The engine already forces
- *    the minimum monthly spend that achieves T, drawing capital (and creating debt
- *    once capital is exhausted).
+ * Semantics (2026-12-15 model fix; the previous mapping is in git history):
+ *  - "Stop working at X" -> stopWorkAge = X, while etaPensione keeps the REAL
+ *    pension age: between X and the pension age the plan is in bridge years
+ *    (no work income, no pension yet, living costs continue). The TFR is
+ *    pro-rated to the years actually worked up to X and paid at X.
+ *  - "Happiness >= T" -> sogliaMinimaFunzioneUtilita = T as a RAW utility
+ *    target on TOTAL monthly spending. The engine forces the minimum total
+ *    spend that achieves T, drawing capital only for the part not already
+ *    covered by income and living outgoings. Age degradation lowers the
+ *    experienced utility (the objective) but does not gate feasibility.
  *  - The what-if plan forces p3 = 0 (spend exactly the utility minimum, no extra
  *    percentage draw) and p2 = p4 = stopWorkAge.
- *  - "Feasible" -> no debt in any year, no legacy violation, every utility sample >= T.
+ *  - "Feasible" -> no debt in any year, no legacy violation, every monthly
+ *    RAW utility sample >= T.
  *
  * Feasibility is monotone in initial capital (more capital can only relax the
  * constraints under the same spending rule), so a bisection on capitaleIniziale
@@ -51,16 +55,25 @@ object GoalSolverLogic {
         initialCapital: Double,
         p1SavingRatio: Double? = null
     ): FinancialInput {
+        val pensionAge = baseInputs.etaPensione
+        val yearsWorked = (stopWorkAge - baseInputs.etaAttuale).coerceAtLeast(0)
+        val yearsToPension = (pensionAge - baseInputs.etaAttuale).coerceAtLeast(1)
+        val tfrFactor = if (stopWorkAge >= pensionAge) {
+            1.0
+        } else {
+            (yearsWorked.toDouble() / yearsToPension.toDouble()).coerceIn(0.0, 1.0)
+        }
         return baseInputs
             .withDefaultAssumptionCurves()
             .copy(
                 p1SavingRatioSurplus = p1SavingRatio ?: baseInputs.p1SavingRatioSurplus,
-                etaPensione = stopWorkAge,
+                stopWorkAge = stopWorkAge,
                 p2EtaFineRisparmioNoCapitale = stopWorkAge,
                 p4EtaAnticipataInizioSpesaCapitale = stopWorkAge,
                 p3PercentualeCapitaleDaSpendereAnnualmente = 0.0,
                 sogliaMinimaFunzioneUtilita = threshold,
-                capitaleIniziale = initialCapital
+                capitaleIniziale = initialCapital,
+                tfrNetto = baseInputs.tfrNetto * tfrFactor
             )
     }
 
@@ -143,11 +156,12 @@ object GoalSolverLogic {
     }
 
     /**
-     * Validates that [threshold] is achievable at all: the maximum achievable utility is
-     * the utility-curve ceiling times the minimum degradation over the simulated ages.
-     * With default curves the ceiling is ~0.9347 (the baseline logistic at
-     * BASELINE_MAX_SPESA never reaches 1.0), so thresholds above ~0.295 at age 82 are
-     * unreachable regardless of capital.
+     * Validates that [threshold] is achievable at all as a RAW spending target:
+     * the maximum achievable raw utility is the utility-curve ceiling alone
+     * (~0.9347 with default curves: the baseline logistic at BASELINE_MAX_SPESA
+     * never reaches 1.0). Age degradation is reported for information but no
+     * longer gates the threshold (2026-12-15 fix): it lowers experienced
+     * utility, it cannot make a spending target unreachable with any capital.
      */
     fun validateThreshold(baseInputs: FinancialInput, threshold: Double): GoalValidation {
         val normalized = baseInputs.withDefaultAssumptionCurves()
@@ -160,7 +174,7 @@ object GoalSolverLogic {
             .minOfOrNull { funzioneDegradoPerEta(it, normalized) }
             ?.coerceIn(0.0, 1.0)
             ?: 1.0
-        val maxAchievable = (ceiling * minDegradation).coerceIn(0.0, 1.0)
+        val maxAchievable = ceiling.coerceIn(0.0, 1.0)
         return GoalValidation(
             isAchievable = threshold <= maxAchievable,
             maxAchievableUtility = maxAchievable,
@@ -217,11 +231,10 @@ object GoalSolverLogic {
         if (!validation.isAchievable) {
             return infeasible(
                 "Happiness threshold " + "%.4f".format(Locale.US, threshold) +
-                    " is above the maximum achievable utility " +
+                    " is above the maximum achievable raw utility " +
                     "%.4f".format(Locale.US, validation.maxAchievableUtility) +
                     " (utility curve ceiling " + "%.4f".format(Locale.US, validation.utilityCurveCeiling) +
-                    " x minimum degradation " + "%.4f".format(Locale.US, validation.minDegradation) +
-                    "). Lower the threshold or edit the utility/degradation curves."
+                    "). Lower the threshold or edit the utility curve."
             )
         }
 
@@ -237,8 +250,7 @@ object GoalSolverLogic {
             return years.all { year ->
                 year.debtAmount <= DEBT_EPSILON &&
                     !year.violazioneLascito &&
-                    year.funzioneUtilita >= threshold - UTILITY_EPSILON &&
-                    year.monthlyUtilitySamples.all { it >= threshold - UTILITY_EPSILON }
+                    year.monthlyRawUtilitySamples.all { it >= threshold - UTILITY_EPSILON }
             }
         }
 
