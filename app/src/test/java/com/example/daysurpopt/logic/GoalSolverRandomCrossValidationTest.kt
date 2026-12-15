@@ -172,8 +172,8 @@ class GoalSolverRandomCrossValidationTest {
         if (years.any { it.debtAmount > 1e-6 }) return false
         if (years.any { it.violazioneLascito }) return false
         return years.all { year ->
-            year.monthlyUtilitySamples.isNotEmpty() &&
-                year.monthlyUtilitySamples.all { it >= threshold - 1e-6 }
+            year.monthlyRawUtilitySamples.isNotEmpty() &&
+                year.monthlyRawUtilitySamples.all { it >= threshold - 1e-6 }
         }
     }
 
@@ -208,7 +208,7 @@ class GoalSolverRandomCrossValidationTest {
                 feasibleInEngine(years, sc.threshold, sc.legacy)
             )
 
-            val minSample = years.minOf { it.monthlyUtilitySamples.minOrNull()!! }
+            val minSample = years.minOf { it.monthlyRawUtilitySamples.minOrNull()!! }
             if (required > 0.0) {
                 val finalNetWorth = years.last().capitaleFineAnno - years.last().debtAmount
                 val minYearEndNetWorth = years.minOf { it.capitaleFineAnno - it.debtAmount }

@@ -157,7 +157,7 @@ class GoalSolverCrossValidationTest {
         if (years.any { it.debtAmount > 1e-6 }) return false
         if (years.any { it.violazioneLascito }) return false
         return years.all { year ->
-            year.monthlyUtilitySamples.all { it >= threshold - 1e-6 }
+            year.monthlyRawUtilitySamples.all { it >= threshold - 1e-6 }
         }
     }
 

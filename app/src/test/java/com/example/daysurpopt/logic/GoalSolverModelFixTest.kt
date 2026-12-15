@@ -114,7 +114,9 @@ class GoalSolverModelFixTest {
     //     old conflated model (pension from 55), because of the bridge years.
     @Test
     fun bridgeYears_makeEarlyStopMoreExpensiveThanPensionAtStopAge() {
-        val surplus = zeroSurplus(workIncome = 3000.0, pensionIncome = 3000.0)
+        // Work income below the utility cap, so no excess accumulates while
+        // working: the bridge years must be funded from initial capital.
+        val surplus = zeroSurplus(workIncome = 1000.0, pensionIncome = 3000.0)
         val bridge = GoalSolverLogic.solveMinimumInitialCapital(
             base(etaAttuale = 40, etaPensione = 67, threshold = 0.2),
             emptyList(), surplus, stopWorkAge = 55, threshold = 0.2

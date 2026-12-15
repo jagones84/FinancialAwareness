@@ -98,7 +98,8 @@ class GoalSolverApplyTest {
 
         val applied = GoalSolverLogic.buildGoalApplyInputs(base, result)
 
-        assertEquals("Stop work must move the pension age", stopWorkAge, applied.etaPensione)
+        assertEquals("Stop work must NOT rewrite the real pension age", 65, applied.etaPensione)
+        assertEquals("Stop work must install the stop-work age", stopWorkAge, applied.stopWorkAge)
         assertEquals("Saving must stop at the stop-work age", stopWorkAge, applied.p2EtaFineRisparmioNoCapitale)
         assertEquals("Capital spending must start at the stop-work age", stopWorkAge, applied.p4EtaAnticipataInizioSpesaCapitale)
         assertEquals("The goal plan spends exactly the utility minimum", 0.0, applied.p3PercentualeCapitaleDaSpendereAnnualmente, 0.0)
@@ -134,7 +135,7 @@ class GoalSolverApplyTest {
         assertTrue(
             "Official simulation of the applied plan must keep every monthly utility sample >= threshold",
             years.all { year ->
-                year.monthlyUtilitySamples.all { it >= threshold - 1e-6 }
+                year.monthlyRawUtilitySamples.all { it >= threshold - 1e-6 }
             }
         )
     }
@@ -170,7 +171,7 @@ class GoalSolverApplyTest {
             years.last().capitaleFineAnno < required * 0.5
         )
         afterStop.forEach { year ->
-            year.monthlyUtilitySamples.forEach { sample ->
+            year.monthlyRawUtilitySamples.forEach { sample ->
                 assertEquals(
                     "After the stop the plan must spend exactly the threshold amount (utility = T, solved per month)",
                     threshold,

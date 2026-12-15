@@ -173,17 +173,17 @@ class GoalSolverSweepTest {
     @Test
     fun sweep_returns_all_infeasible_when_threshold_unreachable() {
         val sweep = GoalSolverLogic.solveCapitalVsSavingRatio(
-            baseInputs = baseInputs(threshold = 0.6, p1 = 0.4),
+            baseInputs = baseInputs(threshold = 0.95, p1 = 0.4),
             specificExpenses = expenses,
             surplusData = workingSurplus(),
             stopWorkAge = stopWorkAge,
-            threshold = 0.6
+            threshold = 0.95
         )
 
         assertEquals(11, sweep.rows.size)
         assertTrue(sweep.rows.none { it.isFeasible })
         assertTrue(sweep.rows.all { it.requiredCapital == null })
-        assertTrue("Must still report the max achievable utility", sweep.maxAchievableUtility > 0.0 && sweep.maxAchievableUtility < 0.6)
+        assertTrue("Must still report the max achievable utility", sweep.maxAchievableUtility > 0.9 && sweep.maxAchievableUtility < 0.95)
     }
 
     @Test
@@ -199,7 +199,8 @@ class GoalSolverSweepTest {
 
         assertEquals("Applying a row must install that row's saving ratio", 0.7, applied.p1SavingRatioSurplus, 0.0)
         assertEquals(123456.0, applied.capitaleIniziale, 1e-6)
-        assertEquals(stopWorkAge, applied.etaPensione)
+        assertEquals(stopWorkAge, applied.stopWorkAge)
+        assertEquals(65, applied.etaPensione)
         assertEquals(stopWorkAge, applied.p2EtaFineRisparmioNoCapitale)
         assertEquals(stopWorkAge, applied.p4EtaAnticipataInizioSpesaCapitale)
         assertEquals(0.0, applied.p3PercentualeCapitaleDaSpendereAnnualmente, 0.0)

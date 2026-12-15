@@ -17,12 +17,11 @@ import org.junit.Test
  * stop working at age X while keeping my happiness (utility) at or above T?".
  *
  * Semantics mapped onto existing engine primitives:
- *  - "Stop working at X" -> etaPensione = X (work-income bucket stops at X, pension
- *    income from the current SurplusInput applies after X; pass a zero-income
- *    SurplusInput for a pure capital-based plan).
- *  - "Happiness >= T" -> sogliaMinimaFunzioneUtilita = T; the engine already forces
- *    the minimum monthly spend achieving it, drawing capital (debt when exhausted).
- *  - "Feasible plan" -> no debt ever, no legacy violation, all utility samples >= T.
+ *  - "Stop working at X" -> stopWorkAge = X with the real pension age kept:
+ *    bridge years have no income, the pension starts at etaPensione.
+ *  - "Happiness >= T" -> sogliaMinimaFunzioneUtilita = T as a RAW target on
+ *    TOTAL spending; the engine forces the minimum total spend achieving it.
+ *  - "Feasible plan" -> no debt ever, no legacy violation, all RAW samples >= T.
  *  - The what-if plan forces p3 = 0 (spend exactly the utility minimum) and
  *    p2 = p4 = stopWorkAge; the bisection variable is capitaleIniziale.
  *
@@ -114,13 +113,13 @@ class GoalSolverLogicTest {
             baseInputs(0.3, 0.0, degradationFloor = 0.5), 0.3, 40, result.requiredCapital!!
         )
         val years = calculateSimulation(whatIf, emptyList(), zeroIncomeSurplus())
-        assertTrue(years.all { it.debtAmount <= 1e-6 && it.funzioneUtilita >= 0.3 - 1e-6 })
+        assertTrue(years.all { it.debtAmount <= 1e-6 && it.monthlyRawUtilitySamples.all { u -> u >= 0.3 - 1e-6 } })
 
         val below = GoalSolverLogic.buildGoalWhatIfInputs(
             baseInputs(0.3, 0.0, degradationFloor = 0.5), 0.3, 40, result.requiredCapital!! - 2000.0
         )
         val yearsBelow = calculateSimulation(below, emptyList(), zeroIncomeSurplus())
-        assertTrue(yearsBelow.any { it.debtAmount > 1e-6 || it.funzioneUtilita < 0.3 - 1e-6 })
+        assertTrue(yearsBelow.any { it.debtAmount > 1e-6 || it.monthlyRawUtilitySamples.any { u -> u < 0.3 - 1e-6 } })
     }
 
     @Test
@@ -176,29 +175,33 @@ class GoalSolverLogicTest {
     }
 
     @Test
-    fun validateThreshold_rejectsUnreachableThresholdWithDefaultCurves() {
+    fun validateThreshold_usesRawCeilingNotDegradedCeiling() {
+        // 2026-12-15 model fix: the threshold is a RAW spending target, so the
+        // degraded ceiling (~0.293 at death age 82) no longer rejects 0.299.
         val validationHigh = GoalSolverLogic.validateThreshold(
             baseInputs(0.299, 0.0), 0.299
         )
-        assertFalse(
-            "Default curves ceiling (~0.9347 utility x ~0.316 degradation) cannot reach 0.299",
+        assertTrue(
+            "0.299 is below the raw utility ceiling and must be achievable",
             validationHigh.isAchievable
         )
-        assertTrue(validationHigh.maxAchievableUtility < 0.299)
+        assertEquals(0.9347, validationHigh.maxAchievableUtility, 0.01)
+        assertEquals(0.9347, validationHigh.utilityCurveCeiling, 0.01)
+        assertEquals(0.3157, validationHigh.minDegradation, 0.01)
 
-        val validationLow = GoalSolverLogic.validateThreshold(
-            baseInputs(0.29, 0.0), 0.29
+        val validationTooHigh = GoalSolverLogic.validateThreshold(
+            baseInputs(0.95, 0.0), 0.95
         )
-        assertTrue(validationLow.isAchievable)
-        assertTrue(validationLow.maxAchievableUtility >= 0.29)
-        assertEquals(0.9347, validationLow.utilityCurveCeiling, 0.01)
-        assertEquals(0.3157, validationLow.minDegradation, 0.01)
+        assertFalse(
+            "0.95 is above the raw utility ceiling (~0.9347) and must be rejected",
+            validationTooHigh.isAchievable
+        )
     }
 
     @Test
     fun solveMinimumCapital_returnsInfeasibleWithReason_whenThresholdUnreachable() {
         val result = GoalSolverLogic.solveMinimumInitialCapital(
-            baseInputs(0.299, 0.0), emptyList(), zeroIncomeSurplus(), 40, 0.299
+            baseInputs(0.95, 0.0), emptyList(), zeroIncomeSurplus(), 40, 0.95
         )
 
         assertFalse(result.isFeasible)
