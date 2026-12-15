@@ -18,9 +18,18 @@ this same function.
 - **reserve-first** capital rule
 - explicit **debt bucket** — a shortfall is not clipped, it becomes debt
 - **one-time expenses** at chosen ages, with a cumulative utility offset applying from the
-  event age onward
-- **forced minimum spend**: the engine always spends at least what is required to keep
-  utility at or above the happiness threshold, drawing capital to do it
+  event age onward to the *experienced* utility (it never raises the spending floor)
+- **forced minimum TOTAL spend**: the engine always spends in total at least what is
+  required to keep the raw utility of total spending at or above the happiness
+  threshold, drawing capital only for the part not already covered by income
+- **three phases**: work (before the stop-work age), bridge (stop-work age → pension
+  age: no work income, no pension yet, living costs continue), pension (from the real
+  pension age). With no separate stop-work age the bridge is empty
+- **accounting identity**: every month, `Δcapital = income − totalSpend` (plus interest
+  and scheduled events). A negative surplus is a deficit funded by capital in full;
+  income above the utility cap that is not spent stays in capital
+- **events in the past**: an inheritance or TFR dated before the current age is credited
+  at month 0 instead of silently vanishing; events at/after the death age never fire
 
 Outputs per run: the monthly utility history `{u_m}`, the year-end debts `{d_y}`, and the
 death net worth `NW`.
@@ -29,9 +38,13 @@ death net worth `NW`.
 
 Utility is an explicit, user-editable function — not a hidden heuristics:
 
-- `u(spend)` — baseline logistic over spending
+- `u(spend)` — baseline logistic over **total** spending (living costs + discretionary)
 - `fdeg(age)` — age-degradation curve (editable points)
-- monthly sample: `u_m = u(spend_m) × fdeg(age_m)`
+- monthly sample: `u_m = u(spend_m) × fdeg(age_m)` — the *experienced* utility, used by
+  the objective. The happiness **threshold** is a target on the *raw* utility
+  `u(spend_m)`: degradation lowers how much you enjoy spending as you age, but it must
+  not make a spending target financially unreachable (before 2026-12-15 it did exactly
+  that — see §5)
 
 Both curves are editable in the app by dragging points, because the whole point is that
 *your* happiness function is not my default.
@@ -60,7 +73,10 @@ streams and their end dates, scheduled expenses / inheritance / TFR schedules, i
 rates, utility and degradation curves, bequest target `L`, threshold `T`.
 
 **Plan shape (fixed by the solver's semantics, not free):**
-`etaPensione = P2 = P4 = X`, `P3 = 0` — the utility floor solves the monthly draw.
+`stopWorkAge = P2 = P4 = X`, `P3 = 0`, the real `etaPensione` is kept — the utility
+floor solves the monthly draw. The TFR is pro-rated to the years actually worked up
+to `X` and paid at `X`; between `X` and the pension age the plan lives on capital
+(bridge years).
 
 **Free unknowns (2):** initial capital `C0` and saving ratio `P1`.
 
@@ -69,11 +85,12 @@ rates, utility and degradation curves, bequest target `L`, threshold `T`.
 **Feasibility:**
 
 ```
-Feas(P1, C0)  ⟺  min_m u_m ≥ T − 1e-6  ∧  max_y d_y ≤ 1e-6  ∧  NW ≥ L − 1
+Feas(P1, C0)  ⟺  min_m u_raw,m ≥ T − 1e-6  ∧  max_y d_y ≤ 1e-6  ∧  NW ≥ L − 1
 ```
 
-The utility clause is a defensive mirror: the engine floor keeps `u ≥ T` at *any* capital
-(the shortfall becoming debt), so the **binding** clauses are solvency and bequest.
+The utility clause is a defensive mirror: the engine floor keeps `u_raw ≥ T` at *any*
+capital (the shortfall becoming debt), so the **binding** clauses are solvency and
+bequest.
 
 **Boundary, for each P1:**
 
@@ -108,24 +125,31 @@ capital below which the plan breaks. Strictly more information than one limit pa
 
 | Stop work at | Threshold T | Minimum capital needed |
 |---|---|---|
-| 40 | 0.30 | ≈ 275 391 € |
-| 40 | 0.25 | ≈ 222 656 € |
+| 40 | 0.30 | ≈ 205 078 € |
 
-Verified: `−2 000 €` ⇒ infeasible. Monotonic in `T` ✓.
+Verified: `−2 000 €` ⇒ infeasible. Monotonic in `T` ✓. (Pre-fix this row read
+≈ 275 391 €: the old floor divided the threshold by the degradation factor and
+charged the minimum spend on top of living costs already subtracted from income.
+Cross-check of the new value: the raw floor at T = 0.30 is ≈ 606 €/month of total
+spending over 504 months; its present value at 2 % is ≈ 205 k€.)
 
 ## 5. Known ceiling constraint
 
-With the **default** curves the utility ceiling is `≈ 0.9347` (the baseline logistic
-evaluated at `BASELINE_MAX_SPESA` never reaches 1.0). Therefore
+With the **default** curves the raw utility ceiling is `≈ 0.9347` (the baseline logistic
+evaluated at `BASELINE_MAX_SPESA` never reaches 1.0). Therefore the only hard limit on
+the threshold is
 
 ```
-max achievable happiness ≈ 0.9347 × fdeg(age)
+T ≤ 0.9347   (raw utility ceiling)
 ```
 
-At age 82 with default degradation that is `≈ 0.295`. So **a 0.3 threshold is unreachable
-at 80+ regardless of capital** unless you edit the degradation curve (e.g. a floor of 0.5
-restores feasibility). The app must validate `T ≤ 0.9347 × min(fdeg)` and warn — this is a
-model property, not a bug, and hiding it would be the actual bug.
+and the app validates exactly that. **History:** before 2026-12-15 the threshold was
+applied to the *degraded* utility, so the effective ceiling was
+`0.9347 × min(fdeg) ≈ 0.295` at death age 82 — any threshold ≳ 0.3 was declared
+impossible at any capital, with a message blaming insufficient capital. That was a
+modelling bug, not a property: degradation describes how much you *enjoy* spending,
+not how much you must spend. The degradation curve still lowers the experienced
+utility (and therefore the objective), it simply no longer gates feasibility.
 
 ## 6. Correctness evidence
 
