@@ -89,6 +89,7 @@ class GoalSolverModelFixTest {
             inputs, emptyList(),
             zeroSurplus(pensionIncome = 1400.0, pensionOutgo = 1490.0)
         )
+        println("DEBUG final=" + years.last().capitaleFineAnno + " minFinal=" + years.minOf { it.capitaleFineAnno } + " spend65=" + years.first().monthlySpendSamples.average() + " spend82=" + years.last().monthlySpendSamples.average() + " debtY=" + years.count { it.debtAmount > 1e-6 })
         assertTrue("plan must cover every year", years.size == 82 - 65)
         assertTrue("no debt: the drain is funded by the initial capital", years.all { it.debtAmount <= 1e-6 })
         assertTrue(

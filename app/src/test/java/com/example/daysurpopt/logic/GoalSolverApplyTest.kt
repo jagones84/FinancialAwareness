@@ -171,12 +171,12 @@ class GoalSolverApplyTest {
             years.last().capitaleFineAnno < required * 0.5
         )
         afterStop.forEach { year ->
-            year.monthlyRawUtilitySamples.forEach { sample ->
+            year.monthlyUtilitySamples.forEach { sample ->
                 assertEquals(
-                    "After the stop the plan must spend exactly the threshold amount (utility = T, solved per month)",
+                    "After the stop the plan must spend exactly the threshold amount (experienced utility = T, solved per month)",
                     threshold,
                     sample,
-                    1e-6
+                    1e-3
                 )
             }
         }

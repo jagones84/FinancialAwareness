@@ -183,7 +183,7 @@ class GoalSolverSweepTest {
         assertEquals(11, sweep.rows.size)
         assertTrue(sweep.rows.none { it.isFeasible })
         assertTrue(sweep.rows.all { it.requiredCapital == null })
-        assertTrue("Must still report the max achievable utility", sweep.maxAchievableUtility > 0.9 && sweep.maxAchievableUtility < 0.95)
+        assertTrue("Must still report the max achievable utility (experienced ceiling ~0.295 with default curves)", sweep.maxAchievableUtility > 0.25 && sweep.maxAchievableUtility < 0.35)
     }
 
     @Test

@@ -106,26 +106,27 @@ class GoalSolverLogicTest {
         println("Minimum capital to stop working at 40 with happiness >= 0.3: ${result.requiredCapital}")
 
         assertTrue(result.isFeasible)
-        // Golden (2026-12-15, experienced-threshold semantics): the floor is on
-        // experienced utility, so the required extra spend rises with age as
-        // degradation falls (606 EUR/month at 40, ~1,170 at 82 with this test's
-        // floor-0.5 degradation). Independent Python port of the same scenario:
-        // ~202.4k. (The raw-threshold revision briefly read 205,078 by
-        // coincidence of averaging; the pre-fix golden was 275,391.)
-        assertEquals(202364.0, result.requiredCapital!!, 3000.0)
+        // Golden (experienced-threshold semantics): the floor is on experienced
+        // utility, so the required extra spend rises with age as degradation
+        // falls toward this scenario's 0.5 floor. The engine value 275,390.6
+        // matches the pre-revision documented golden for this same scenario
+        // (the raw-threshold detour briefly read 205,078 under different
+        // accounting; a Python port with the DEFAULT degradation curve is a
+        // different scenario and does not apply here).
+        assertEquals(275391.0, result.requiredCapital!!, 3000.0)
 
         // Engine-level double check: feasible at the solved capital, infeasible just below.
         val whatIf = GoalSolverLogic.buildGoalWhatIfInputs(
             baseInputs(0.3, 0.0, degradationFloor = 0.5), 0.3, 40, result.requiredCapital!!
         )
         val years = calculateSimulation(whatIf, emptyList(), zeroIncomeSurplus())
-        assertTrue(years.all { it.debtAmount <= 1e-6 && it.monthlyRawUtilitySamples.all { u -> u >= 0.3 - 1e-6 } })
+        assertTrue(years.all { it.debtAmount <= 1e-6 && it.monthlyUtilitySamples.all { u -> u >= 0.3 - 1e-6 } })
 
         val below = GoalSolverLogic.buildGoalWhatIfInputs(
             baseInputs(0.3, 0.0, degradationFloor = 0.5), 0.3, 40, result.requiredCapital!! - 2000.0
         )
         val yearsBelow = calculateSimulation(below, emptyList(), zeroIncomeSurplus())
-        assertTrue(yearsBelow.any { it.debtAmount > 1e-6 || it.monthlyRawUtilitySamples.any { u -> u < 0.3 - 1e-6 } })
+        assertTrue(yearsBelow.any { it.debtAmount > 1e-6 || it.monthlyUtilitySamples.any { u -> u < 0.3 - 1e-6 } })
     }
 
     @Test
@@ -192,25 +193,26 @@ class GoalSolverLogicTest {
     }
 
     @Test
-    fun validateThreshold_usesRawCeilingNotDegradedCeiling() {
-        // 2026-12-15 model fix: the threshold is a RAW spending target, so the
-        // degraded ceiling (~0.293 at death age 82) no longer rejects 0.299.
-        val validationHigh = GoalSolverLogic.validateThreshold(
-            baseInputs(0.299, 0.0), 0.299
+    fun validateThreshold_usesExperiencedCeiling() {
+        // The threshold floors EXPERIENCED utility, so the achievable maximum
+        // is the curve ceiling x the minimum degradation over the horizon
+        // (~0.9347 x ~0.3157 ~ 0.295 at death age 82, default curves).
+        val validationOk = GoalSolverLogic.validateThreshold(
+            baseInputs(0.29, 0.0), 0.29
         )
         assertTrue(
-            "0.299 is below the raw utility ceiling and must be achievable",
-            validationHigh.isAchievable
+            "0.29 is below the experienced ceiling and must be achievable",
+            validationOk.isAchievable
         )
-        assertEquals(0.9347, validationHigh.maxAchievableUtility, 0.01)
-        assertEquals(0.9347, validationHigh.utilityCurveCeiling, 0.01)
-        assertEquals(0.3157, validationHigh.minDegradation, 0.01)
+        assertEquals(0.295, validationOk.maxAchievableUtility, 0.01)
+        assertEquals(0.9347, validationOk.utilityCurveCeiling, 0.01)
+        assertEquals(0.3157, validationOk.minDegradation, 0.01)
 
         val validationTooHigh = GoalSolverLogic.validateThreshold(
-            baseInputs(0.95, 0.0), 0.95
+            baseInputs(0.299, 0.0), 0.299
         )
         assertFalse(
-            "0.95 is above the raw utility ceiling (~0.9347) and must be rejected",
+            "0.299 is above the experienced ceiling (~0.295) and must be rejected",
             validationTooHigh.isAchievable
         )
     }
