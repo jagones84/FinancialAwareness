@@ -207,4 +207,48 @@ class GoalSolverModelFixTest {
             feasible.all { it.objective != null && it.objective!!.utilityIntegral > 0.0 && it.objective!!.fObjW.isFinite() }
         )
     }
+
+    // 8. Equal-happiness mode: the capital that keeps the lifetime objective
+    //    at least the nominal plan's must be >= the threshold-only capital
+    //    (the more stringent constraint wins), and its plan's integral must
+    //    actually reach the nominal integral.
+    @Test
+    fun equalHappiness_dominatesThresholdOnly_andReachesNominalIntegral() {
+        val inputs = base(etaAttuale = 42, etaPensione = 65, etaMorte = 82, threshold = 0.22, capital = 100_000.0)
+            .copy(eredita = 169_000.0, etaRicevimentoEredita = 57, tfrNetto = 100_000.0)
+        val sweep = GoalSolverLogic.solveCapitalVsSavingRatio(
+            inputs, emptyList(),
+            zeroSurplus(workIncome = 3079.0, pensionIncome = 1400.0, pensionOutgo = 1382.0),
+            stopWorkAge = 55, threshold = 0.22
+        )
+        val nominal = sweep.nominalObjective!!
+        val row = sweep.rows.first { it.isCurrentPlan && it.isFeasible }
+        assertTrue("equal-happiness capital must exist", row.equalHappinessCapital != null)
+        assertTrue(
+            "equal-happiness must cost at least the threshold-only capital",
+            row.equalHappinessCapital!! >= row.requiredCapital!! - 1.0
+        )
+        val eqObj = row.equalHappinessObjective!!
+        assertTrue(
+            "equal plan integral ${eqObj.utilityIntegral} must reach nominal ${nominal.utilityIntegral}",
+            eqObj.utilityIntegral >= nominal.utilityIntegral - 1.0
+        )
+        assertTrue(
+            "equal plan objective ${eqObj.fObjW} must reach nominal ${nominal.fObjW}",
+            eqObj.fObjW >= nominal.fObjW - 0.01
+        )
+    }
+
+    // 9. Engine: a minimum-spend profile forces the monthly extra spend.
+    @Test
+    fun minimumSpendProfile_forcesMonthlyExtraSpend() {
+        val inputs = base(etaAttuale = 40, etaPensione = 65, etaMorte = 42, threshold = 0.0, capital = 100_000.0)
+            .copy(minimumExtraSpendProfile = List(24) { 500.0 })
+        val years = calculateSimulation(inputs, emptyList(), zeroSurplus())
+        assertTrue(years.isNotEmpty())
+        assertTrue(
+            "every month must spend the profile floor",
+            years.all { year -> year.monthlySpendSamples.all { it >= 500.0 - 1e-6 } }
+        )
+    }
 }

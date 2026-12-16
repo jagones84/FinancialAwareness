@@ -210,6 +210,9 @@
     <string name="goal_solver_compare_delta">Delta vs nominal: integral %1$+.1f, objetivo %2$+.3f</string>
     <string name="goal_solver_compare_capital_more">El plan objetivo parte de %1$s más de capital del que tienes hoy.</string>
     <string name="goal_solver_compare_capital_less">Ya tienes %1$s más del capital que necesita el plan objetivo.</string>
+    <string name="goal_solver_table_equal">Misma felicidad</string>
+    <string name="goal_solver_trace_equal">Misma felicidad que el nominal</string>
+    <string name="goal_solver_compare_equal">Misma felicidad que el nominal: capital %1$s (delta %2$s vs el tuyo hoy), objetivo %3$.3f vs nominal %4$.3f</string>
     <string name="goal_solver_compare_note">Integral = suma de la utilidad mensual en toda la vida. No en igualdad de condiciones: cada plan se evalúa con su propio capital inicial.</string>
     <string name="goal_solver_invalid_age">La edad de fin de trabajo debe estar entre la edad actual y la de fallecimiento.</string>
     <string name="goal_solver_close">Cerrar</string>

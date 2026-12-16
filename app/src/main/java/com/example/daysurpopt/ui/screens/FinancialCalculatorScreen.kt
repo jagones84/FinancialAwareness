@@ -901,6 +901,11 @@ private fun GoalSolverDialog(
                                 text = stringResource(R.string.goal_solver_table_capital),
                                 style = MaterialTheme.typography.labelMedium
                             )
+                            Text(
+                                text = stringResource(R.string.goal_solver_table_equal),
+                                style = MaterialTheme.typography.labelMedium,
+                                modifier = Modifier.padding(start = 12.dp)
+                            )
                         }
                         Column(
                             modifier = Modifier
@@ -941,6 +946,15 @@ private fun GoalSolverDialog(
                                             MaterialTheme.colorScheme.error
                                         }
                                     )
+                                    Text(
+                                        text = if (row.equalHappinessCapital != null) {
+                                            String.format(java.util.Locale.US, "%.0f €", row.equalHappinessCapital)
+                                        } else {
+                                            "—"
+                                        },
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        modifier = Modifier.padding(start = 12.dp)
+                                    )
                                 }
                             }
                         }
@@ -960,6 +974,7 @@ private fun GoalSolverDialog(
                                 axisYTitle = stringResource(R.string.goal_solver_chart_axis_capital),
                                 locusLegend = stringResource(R.string.goal_solver_trace_locus),
                                 currentLegend = stringResource(R.string.goal_solver_trace_current),
+                                equalLegend = stringResource(R.string.goal_solver_trace_equal),
                                 modifier = Modifier.fillMaxWidth()
                             )
                         }
@@ -1013,6 +1028,19 @@ private fun GoalSolverDialog(
                                 },
                                 style = MaterialTheme.typography.bodySmall
                             )
+                            if (selRow.equalHappinessCapital != null) {
+                                val eqObj = selRow.equalHappinessObjective
+                                Text(
+                                    text = stringResource(
+                                        R.string.goal_solver_compare_equal,
+                                        eur(selRow.equalHappinessCapital!!),
+                                        eur(selRow.equalHappinessCapital!! - sweepResult.currentCapital),
+                                        eqObj?.fObjW ?: 0.0,
+                                        nominalObj.fObjW
+                                    ),
+                                    style = MaterialTheme.typography.bodyMedium
+                                )
+                            }
                             Text(
                                 text = stringResource(R.string.goal_solver_compare_note),
                                 style = MaterialTheme.typography.bodySmall,
@@ -1050,10 +1078,12 @@ private fun GoalLocusChart(
     axisYTitle: String,
     locusLegend: String,
     currentLegend: String,
+    equalLegend: String = "",
     modifier: Modifier = Modifier
 ) {
     val density = LocalDensity.current
     val locusColor = Color(0xFF00E5FF)
+    val equalColor = Color(0xFFFF9800)
     val pointColor = Color(0xFFFFD600)
     val markerColor = Color(0xFFFF5252)
     val gridColor = Color(0xFF444444)
@@ -1063,6 +1093,7 @@ private fun GoalLocusChart(
     val yTicks = remember(model) {
         val maxCapital = (model.locusPoints.maxOfOrNull { it.requiredCapital } ?: 0.0)
             .coerceAtLeast(model.currentSimulationMarker.requiredCapital)
+            .coerceAtLeast(model.equalHappinessPoints.maxOfOrNull { it.requiredCapital } ?: 0.0)
         com.example.daysurpopt.logic.GoalLocusChartGeometry.yAxisTicks(maxCapital)
     }
     val labelPaint = remember(density) {
@@ -1122,6 +1153,16 @@ private fun GoalLocusChart(
             )
             Spacer(modifier = Modifier.width(4.dp))
             Text(currentLegend, style = MaterialTheme.typography.labelSmall, color = labelColor)
+            if (equalLegend.isNotEmpty() && model.equalHappinessPoints.isNotEmpty()) {
+                Spacer(modifier = Modifier.width(12.dp))
+                Box(
+                    modifier = Modifier
+                        .size(width = 18.dp, height = 3.dp)
+                        .background(equalColor)
+                )
+                Spacer(modifier = Modifier.width(4.dp))
+                Text(equalLegend, style = MaterialTheme.typography.labelSmall, color = labelColor)
+            }
         }
         Spacer(modifier = Modifier.height(4.dp))
         Canvas(
@@ -1202,6 +1243,17 @@ private fun GoalLocusChart(
             val dotRadius = with(density) { 2.5.dp.toPx() }
             model.locusPoints.forEach { p ->
                 drawCircle(pointColor, radius = dotRadius, center = Offset(xPx(p.p1Percent), yPx(p.requiredCapital)))
+            }
+            if (model.equalHappinessPoints.isNotEmpty()) {
+                val equalPath = Path()
+                model.equalHappinessPoints.forEachIndexed { index, p ->
+                    val o = Offset(xPx(p.p1Percent), yPx(p.requiredCapital))
+                    if (index == 0) equalPath.moveTo(o.x, o.y) else equalPath.lineTo(o.x, o.y)
+                }
+                drawPath(equalPath, equalColor, style = Stroke(width = 3f))
+                model.equalHappinessPoints.forEach { p ->
+                    drawCircle(equalColor, radius = dotRadius, center = Offset(xPx(p.p1Percent), yPx(p.requiredCapital)))
+                }
             }
             drawCircle(
                 markerColor,

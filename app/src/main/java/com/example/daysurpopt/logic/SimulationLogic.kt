@@ -302,7 +302,8 @@ private fun aggregateMonthlyPoints(monthly: List<MonthlySimulationPoint>): List<
                 debtRepayment = points.sumOf { it.debtRepayment },
                 capitaleEroso = opening - ending,
                 monthlyUtilitySamples = utilitySamples,
-                monthlyRawUtilitySamples = points.map { it.rawUtility }
+                monthlyRawUtilitySamples = points.map { it.rawUtility },
+                monthlySpendSamples = points.map { it.spesaMensile }
             )
         }
 }
@@ -338,7 +339,9 @@ fun calculateSimulation(
         var offsetAccumulator = 0.0
         for (month in 0 until monthCount) {
             offsetAccumulator += expenseUtilityOffsetByMonth[month]
-            minimumSpendByMonth[month] = spesaMinimaPerEta(startAge + month / 12.0, offsetAccumulator, inputs)
+            val thresholdFloor = spesaMinimaPerEta(startAge + month / 12.0, offsetAccumulator, inputs)
+            val profileFloor = inputs.minimumExtraSpendProfile?.getOrNull(month) ?: 0.0
+            minimumSpendByMonth[month] = max(thresholdFloor, profileFloor)
         }
         val pensionMonth = max(0, ((inputs.etaPensione - startAge) * 12).roundToInt())
 

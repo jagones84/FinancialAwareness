@@ -274,6 +274,9 @@
     <string name="goal_solver_compare_delta">Delta vs nominal: integral %1$+.1f, objective %2$+.3f</string>
     <string name="goal_solver_compare_capital_more">The goal plan starts from %1$s more capital than you have today.</string>
     <string name="goal_solver_compare_capital_less">You already have %1$s more than the goal plan needs.</string>
+    <string name="goal_solver_table_equal">Same happiness</string>
+    <string name="goal_solver_trace_equal">Same happiness as nominal</string>
+    <string name="goal_solver_compare_equal">Same happiness as nominal: capital %1$s (delta %2$s vs yours today), objective %3$.3f vs nominal %4$.3f</string>
     <string name="goal_solver_compare_note">Integral = sum of monthly utility over the whole life. Not equal conditions: each plan is evaluated at its own starting capital.</string>
     <string name="goal_solver_invalid_age">Stop age must be between your current age and death age.</string>
     <string name="goal_solver_close">Close</string>

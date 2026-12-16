@@ -260,6 +260,9 @@
     <string name="goal_solver_compare_delta">Delta vs nominale: integrale %1$+.1f, obiettivo %2$+.3f</string>
     <string name="goal_solver_compare_capital_more">Il piano obiettivo parte da %1$s di capitale in più rispetto a quello che hai oggi.</string>
     <string name="goal_solver_compare_capital_less">Hai già %1$s in più del capitale che serve al piano obiettivo.</string>
+    <string name="goal_solver_table_equal">Stessa felicità</string>
+    <string name="goal_solver_trace_equal">Stessa felicità del nominale</string>
+    <string name="goal_solver_compare_equal">Stessa felicità del nominale: capitale %1$s (delta %2$s rispetto al tuo di oggi), obiettivo %3$.3f vs nominale %4$.3f</string>
     <string name="goal_solver_compare_note">Integrale = somma dell\'utilità mensile su tutta la vita. Non a parità di condizioni: ogni piano è valutato col suo capitale iniziale.</string>
     <string name="goal_solver_invalid_age">L\'età di fine lavoro deve essere tra l\'età attuale e l\'età di morte.</string>
     <string name="goal_solver_close">Chiudi</string>

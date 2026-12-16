@@ -141,10 +141,13 @@ object GoalSolverLogic {
         // capital and plan shape. The comparison is deliberately NOT at equal
         // conditions: each goal row is evaluated at its own required capital,
         // the nominal plan at the capital he actually has.
-        val nominalObjective = summarizePlan(
-            calculateSimulation(baseInputs.withDefaultAssumptionCurves(), specificExpenses, surplusData),
-            baseInputs
+        val nominalYears = calculateSimulation(
+            baseInputs.withDefaultAssumptionCurves(), specificExpenses, surplusData
         )
+        val nominalObjective = summarizePlan(nominalYears, baseInputs)
+        // The nominal plan's monthly EXTRA spend profile: the reference the
+        // equal-happiness mode must never fall below after the stop age.
+        val nominalSpendProfile = nominalYears.flatMap { it.monthlySpendSamples }
 
         val rows = p1Values.sorted().map { p1 ->
             if (!validation.isAchievable) {
@@ -172,7 +175,36 @@ object GoalSolverLogic {
                         baseInputs
                     )
                 } else null
-                GoalSweepRow(p1, result.requiredCapital, result.isFeasible, nearCurrent(p1), objective)
+                val equal = if (result.isFeasible) {
+                    solveCapitalForEqualHappiness(
+                        baseInputs = baseInputs.copy(p1SavingRatioSurplus = p1),
+                        specificExpenses = specificExpenses,
+                        surplusData = surplusData,
+                        stopWorkAge = stopWorkAge,
+                        threshold = threshold,
+                        nominalSpendProfile = nominalSpendProfile,
+                        capitalTolerance = capitalTolerance,
+                        capitalUpperBound = capitalUpperBound
+                    )
+                } else null
+                val equalObjective = if (equal != null) {
+                    summarizePlan(
+                        calculateSimulation(
+                            buildEqualHappinessWhatIfInputs(
+                                baseInputs.copy(p1SavingRatioSurplus = p1),
+                                threshold, stopWorkAge, equal, p1, nominalSpendProfile
+                            ),
+                            specificExpenses,
+                            surplusData
+                        ),
+                        baseInputs
+                    )
+                } else null
+                GoalSweepRow(
+                    p1, result.requiredCapital, result.isFeasible, nearCurrent(p1), objective,
+                    equalHappinessCapital = equal,
+                    equalHappinessObjective = equalObjective
+                )
             }
         }
 
@@ -328,6 +360,79 @@ object GoalSolverLogic {
 
         return GoalSolverResult(hi, true, null, threshold, stopWorkAge, validation.maxAchievableUtility)
     }
+
+    /**
+     * What-if inputs for the equal-happiness mode: the goal plan shape plus a
+     * monthly minimum-spend profile equal to the nominal plan's own spend
+     * from the stop age on (before it, the profile is zero: while still
+     * working the goal plan spends its surplus exactly like the nominal one
+     * at the same P1). The engine takes max(threshold floor, profile) each
+     * month, so the binding constraint is whichever is more stringent.
+     */
+    fun buildEqualHappinessWhatIfInputs(
+        baseInputs: FinancialInput,
+        threshold: Double,
+        stopWorkAge: Int,
+        initialCapital: Double,
+        p1SavingRatio: Double?,
+        nominalSpendProfile: List<Double>
+    ): FinancialInput {
+        val stopMonth = ((stopWorkAge - baseInputs.etaAttuale) * 12).coerceAtLeast(0)
+        val profile = nominalSpendProfile.mapIndexed { month, spend ->
+            if (month >= stopMonth) spend else 0.0
+        }
+        return buildGoalWhatIfInputs(baseInputs, threshold, stopWorkAge, initialCapital, p1SavingRatio)
+            .copy(minimumExtraSpendProfile = profile)
+    }
+
+    /**
+     * Minimum initial capital for the equal-happiness mode: quit at
+     * [stopWorkAge] and, from then on, never spend less than the nominal plan
+     * spends — so the lifetime utility integral/objective is at least the
+     * nominal plan's, not merely above the threshold. Same feasibility
+     * predicate and bisection as the threshold mode; the answer is always
+     * >= the threshold-only capital (the profile floor dominates the
+     * threshold floor wherever the nominal spend is higher).
+     * Returns null when even [capitalUpperBound] cannot fund the profile.
+     */
+    fun solveCapitalForEqualHappiness(
+        baseInputs: FinancialInput,
+        specificExpenses: List<SpecificExpense>,
+        surplusData: SurplusInput,
+        stopWorkAge: Int,
+        threshold: Double,
+        nominalSpendProfile: List<Double>,
+        capitalTolerance: Double = DEFAULT_CAPITAL_TOLERANCE,
+        capitalUpperBound: Double = DEFAULT_CAPITAL_UPPER_BOUND
+    ): Double? {
+        fun simulate(capital: Double): List<SimulationYear> = calculateSimulation(
+            buildEqualHappinessWhatIfInputs(
+                baseInputs, threshold, stopWorkAge, capital,
+                baseInputs.p1SavingRatioSurplus, nominalSpendProfile
+            ),
+            specificExpenses,
+            surplusData
+        )
+
+        fun isFeasible(years: List<SimulationYear>): Boolean {
+            if (years.isEmpty()) return false
+            return years.all { year ->
+                year.debtAmount <= DEBT_EPSILON &&
+                    !year.violazioneLascito &&
+                    year.monthlyUtilitySamples.all { it >= threshold - UTILITY_EPSILON }
+            }
+        }
+
+        if (!isFeasible(simulate(capitalUpperBound))) return null
+        if (isFeasible(simulate(0.0))) return 0.0
+        var lo = 0.0
+        var hi = capitalUpperBound
+        while (hi - lo > capitalTolerance) {
+            val mid = (lo + hi) / 2.0
+            if (isFeasible(simulate(mid))) hi = mid else lo = mid
+        }
+        return hi
+    }
 }
 
 data class GoalValidation(
@@ -358,7 +463,11 @@ data class GoalSweepRow(
     val isFeasible: Boolean,
     val isCurrentPlan: Boolean,
     /** Lifetime objective of THIS row's goal plan, simulated at its required capital. */
-    val objective: PlanObjectiveSummary? = null
+    val objective: PlanObjectiveSummary? = null,
+    /** Minimum capital for the equal-happiness mode (never spend below the nominal profile). */
+    val equalHappinessCapital: Double? = null,
+    /** Lifetime objective of the equal-happiness plan at its capital (>= nominal by construction). */
+    val equalHappinessObjective: PlanObjectiveSummary? = null
 )
 
 data class GoalSweepResult(

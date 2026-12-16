@@ -23,7 +23,9 @@ data class GoalLocusChartPoint(
  */
 data class GoalLocusChartModel(
     val locusPoints: List<GoalLocusChartPoint>,
-    val currentSimulationMarker: GoalLocusChartPoint
+    val currentSimulationMarker: GoalLocusChartPoint,
+    /** Second locus: capital for the equal-happiness mode (same lifetime objective as nominal). */
+    val equalHappinessPoints: List<GoalLocusChartPoint> = emptyList()
 )
 
 object GoalLocusChartModelBuilder {
@@ -43,6 +45,11 @@ object GoalLocusChartModelBuilder {
             requiredCapital = currentCapital
         )
 
-        return GoalLocusChartModel(locusPoints, currentSimulationMarker)
+        val equalHappinessPoints = sweep.rows
+            .filter { it.equalHappinessCapital != null }
+            .sortedBy { it.p1 }
+            .map { GoalLocusChartPoint(p1Percent = it.p1 * 100.0, requiredCapital = it.equalHappinessCapital!!) }
+
+        return GoalLocusChartModel(locusPoints, currentSimulationMarker, equalHappinessPoints)
     }
 }

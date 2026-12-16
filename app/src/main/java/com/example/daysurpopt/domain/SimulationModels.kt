@@ -23,10 +23,13 @@ data class SimulationYear(
     val debtRepayment: Double = 0.0,
     val capitaleEroso: Double = 0.0,
     val monthlyUtilitySamples: List<Double> = emptyList(),
-    // Utility of the month's EXTRA spending BEFORE the age-degradation factor:
-    // the quantity the happiness threshold is a target for. monthlyUtilitySamples
-    // remains the experienced (degraded) utility used by the objective.
-    val monthlyRawUtilitySamples: List<Double> = emptyList()
+    // Utility of the month's EXTRA spending BEFORE the age-degradation factor.
+    // monthlyUtilitySamples remains the experienced (degraded) utility used by
+    // the objective, and the quantity the happiness threshold floors.
+    val monthlyRawUtilitySamples: List<Double> = emptyList(),
+    // Final EXTRA spend of each month (EUR/month): the nominal plan's profile
+    // is the reference for the solver's equal-happiness mode.
+    val monthlySpendSamples: List<Double> = emptyList()
 )
 
 data class SensitivityResult(

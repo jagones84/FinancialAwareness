@@ -28,6 +28,12 @@ data class FinancialInput(
     // Null = work stops at etaPensione (legacy behaviour). The Goal Solver sets
     // this to model bridge years: no work income and no pension yet.
     val stopWorkAge: Int? = null,
+    // Optional monthly floor on EXTRA spending (EUR/month, from the current
+    // age), combined with the threshold floor by max. Null = threshold only.
+    // The Goal Solver's equal-happiness mode sets this to the nominal plan's
+    // spend profile so the early-retirement plan never spends (and therefore
+    // never enjoys) less than the nominal plan, month by month.
+    val minimumExtraSpendProfile: List<Double>? = null,
     val etaRicevimentoEredita: Int = Defaults.DEFAULT_ETA_EREDITA,
     val etaMorte: Int = Defaults.DEFAULT_ETA_MORTE,
     val p1SavingRatioSurplus: Double = Defaults.DEFAULT_P1_SAVING_RATIO_SURPLUS,
