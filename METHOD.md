@@ -75,6 +75,13 @@ the user never has to invent a `w`.
 **Question:** *how much capital do I need TODAY to quit work at age X and never let
 happiness drop below threshold T?*
 
+**Second mode — equal happiness:** *how much capital to quit at X and keep the SAME
+lifetime objective (time-averaged, stability-weighted utility) as the nominal plan?*
+Mechanism: the nominal plan's monthly extra-spend profile becomes a minimum-spend
+floor from the stop age on; the engine takes `max(threshold floor, profile)` each
+month, so the more stringent constraint wins, and capital is bisected on the same
+feasibility predicate. The locus chart plots both curves.
+
 **User-fixed constants θ:** current age `a0`, death age `ad`, stop-work age `X`, income
 streams and their end dates, scheduled expenses / inheritance / TFR schedules, interest
 rates, utility and degradation curves, bequest target `L`, threshold `T`.
